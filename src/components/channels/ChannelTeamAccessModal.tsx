@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Users, ShieldCheck, Star, Loader2, Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { apiClient } from "@/lib/api-client";
@@ -103,7 +104,7 @@ export function ChannelTeamAccessModal({
     };
   }, [isOpen, channel]);
 
-  if (!isOpen || !channel) return null;
+  if (!isOpen || !channel || typeof document === "undefined") return null;
 
   const toggleTeam = (teamId: string) => {
     setSelectedTeamIds((prev) => {
@@ -143,8 +144,8 @@ export function ChannelTeamAccessModal({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] !mt-0 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
       <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800">
@@ -330,6 +331,7 @@ export function ChannelTeamAccessModal({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
