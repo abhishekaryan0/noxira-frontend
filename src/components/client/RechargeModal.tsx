@@ -27,11 +27,36 @@ export function RechargeModal({ isOpen, onClose, onSuccess }: RechargeModalProps
   const [isCustom, setIsCustom] = useState<boolean>(false);
   const [method, setMethod] = useState<"UPI" | "Net Banking" | "Credit Card" | "Debit Card">("UPI");
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const [quote, setQuote] = useState<any>(null);
 
   const amountToCharge = isCustom ? parseFloat(customAmount) || 0 : selectedAmount;
-  // Calculate GST: Amount + 18% GST
-  const gstAmount = Number((amountToCharge * 0.18).toFixed(2));
-  const totalPayable = Number((amountToCharge + gstAmount).toFixed(2));
+
+  React.useEffect(() => {
+    if (!isOpen || amountToCharge < 100) {
+      setQuote(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      billingApi
+        .getPaymentQuote({ purpose: "WALLET_RECHARGE", amount: amountToCharge })
+        .then((res) => {
+          if (!cancelled && res.success && res.data) {
+            setQuote(res.data);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setQuote(null);
+        });
+    }, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isOpen, amountToCharge]);
+
+  const gstAmount = quote ? Number(quote.taxAmount || 0) : 0;
+  const totalPayable = quote ? Number(quote.totalPayable || amountToCharge) : amountToCharge;
 
   const handlePay = async () => {
     if (amountToCharge < 100) {

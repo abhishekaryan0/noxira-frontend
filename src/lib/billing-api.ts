@@ -99,6 +99,21 @@ export const billingApi = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  getPaymentQuote: (payload: {
+    purpose: "SUBSCRIPTION" | "PLAN_UPGRADE" | "ADDON_PURCHASE" | "WALLET_RECHARGE" | "INVOICE_PAYMENT";
+    planKey?: string;
+    targetPlanKey?: string;
+    billingInterval?: "MONTHLY" | "ANNUAL";
+    startTrial?: boolean;
+    addOnKey?: string;
+    quantity?: number;
+    amount?: number;
+    invoiceId?: string;
+  }) =>
+    apiRequest<any>("/payments/quote", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   createPaymentOrder: (payload: {
     purpose: "SUBSCRIPTION" | "PLAN_UPGRADE" | "ADDON_PURCHASE" | "WALLET_RECHARGE" | "INVOICE_PAYMENT";
     planKey?: string;
