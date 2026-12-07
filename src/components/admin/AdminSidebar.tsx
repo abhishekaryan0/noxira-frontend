@@ -158,7 +158,7 @@ export function AdminSidebar({ isOpen, onClose, collapsed = false }: AdminSideba
       <div className="p-3 border-t border-[#1e2d45] shrink-0">
         <div className="flex items-center gap-2 px-2 py-1.5 rounded-md text-[10px]">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-          <span className="text-slate-500 truncate">Gateway: 99.98% uptime</span>
+          <span className="text-slate-500 truncate">Platform Status: Operational</span>
         </div>
       </div>
     </aside>

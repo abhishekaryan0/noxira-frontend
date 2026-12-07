@@ -25,12 +25,12 @@ import {
 } from "lucide-react";
 
 export default function AdminSettingsPage() {
-  const { resetAllData } = useAppStore();
+  const { refreshFromDatabase } = useAppStore();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<"brand" | "platform">("brand");
 
   const [platformName, setPlatformName] = useState("Noxira");
-  const [supportEmail, setSupportEmail] = useState("support@noxira.io");
+  const [supportEmail, setSupportEmail] = useState("support@noxira.in");
   const [defaultChannel, setDefaultChannel] = useState("WhatsApp Business Cloud API");
   const [graphApiVersion, setGraphApiVersion] = useState("v21.0");
   const [gstRate, setGstRate] = useState("18");
@@ -96,15 +96,13 @@ export default function AdminSettingsPage() {
     }
   };
 
-  const handleResetData = () => {
-    if (confirm("Reset all platform state back to factory demo dataset?")) {
-      resetAllData();
-      toast({
-        title: "Demo State Reset",
-        message: "All initial mock data restored.",
-        type: "info",
-      });
-    }
+  const handleResetData = async () => {
+    await refreshFromDatabase();
+    toast({
+      title: "Platform Data Synced",
+      message: "Latest workspaces, channels, and billing records loaded from PostgreSQL.",
+      type: "success",
+    });
   };
 
   return (
@@ -369,7 +367,7 @@ export default function AdminSettingsPage() {
                 </div>
                 <div>
                   <span className="text-slate-500 dark:text-slate-400">Login ID:</span>
-                  <div className="font-mono text-slate-800 dark:text-slate-200 mt-0.5">{getAdminSession()?.email || "admin@noxira.io"}</div>
+                  <div className="font-mono text-slate-800 dark:text-slate-200 mt-0.5">{getAdminSession()?.email || "admin@noxira.in"}</div>
                 </div>
                 <div>
                   <span className="text-slate-500 dark:text-slate-400">2FA Telemetry:</span>
@@ -383,25 +381,24 @@ export default function AdminSettingsPage() {
           </div>
         </div>
 
-        {/* Right Column: Danger Zone / Reset */}
+        {/* Right Column: Live Platform Cache Sync */}
         <div className="space-y-6">
           <div className="bg-white dark:bg-[#161d2e] rounded-xl border border-slate-200 dark:border-[#1e2d45] shadow-sm p-5 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              Demo Environment Control
+              Platform Cache &amp; Sync
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              Noxira stores interactive demo state (conversations, channels, campaigns, contacts, invoices)
-              in your browser&apos;s localStorage.
+              Force-refresh live workspaces, channels, billing records, and configuration from PostgreSQL.
             </p>
 
             <Button
               variant="outline"
               size="sm"
               onClick={handleResetData}
-              className="w-full text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 border-rose-200 dark:border-rose-900 gap-1.5 mt-2"
+              className="w-full gap-1.5 mt-2"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Reset Factory Mock Data</span>
+              <span>Sync Live Platform Data</span>
             </Button>
           </div>
         </div>
