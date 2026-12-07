@@ -10,10 +10,10 @@ import { ConnectedChannel } from "@/types";
 import {
   ArrowLeft,
   ArrowRight,
+  Bot,
   CheckCircle2,
   Eye,
   EyeOff,
-  Info,
   KeyRound,
   Loader2,
   Lock,
@@ -24,6 +24,7 @@ import {
 
 interface TelegramPersonalWizardProps {
   onBackToPlatforms: () => void;
+  onSelectBot?: () => void;
   onConnected: (channel: ConnectedChannel) => void;
   onClose: () => void;
 }
@@ -45,6 +46,7 @@ const COUNTRY_CODES = [
 
 export function TelegramPersonalWizard({
   onBackToPlatforms,
+  onSelectBot,
   onConnected,
   onClose,
 }: TelegramPersonalWizardProps) {
@@ -163,26 +165,13 @@ export function TelegramPersonalWizard({
 
   return (
     <div className="space-y-4">
-      {/* Header Banner */}
-      <div className="flex items-center gap-3 p-3 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/60">
-        <div className="w-9 h-9 rounded-lg bg-[#2AABEE] text-white flex items-center justify-center shrink-0">
-          <TelegramIcon className="w-5 h-5" />
-        </div>
-        <div className="text-xs">
-          <div className="font-bold text-slate-900 dark:text-white">Telegram Personal Account (MTProto)</div>
-          <div className="text-slate-600 dark:text-slate-300">
-            Securely authorize Noxira to sync your personal Telegram 1:1 chats into the Unified Inbox.
-          </div>
-        </div>
-      </div>
-
       {errorMsg && (
         <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 font-medium">
           {errorMsg}
         </div>
       )}
 
-      {/* Step 1: Select Personal Account */}
+      {/* Step 1: Select Telegram Integration Type */}
       {phase === "type" && (
         <div className="space-y-3">
           <p className="text-xs text-slate-600 dark:text-slate-400">
@@ -211,22 +200,32 @@ export function TelegramPersonalWizard({
               </span>
             </button>
 
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 opacity-70 flex items-start justify-between gap-3 cursor-not-allowed">
+            <button
+              type="button"
+              onClick={() => {
+                if (onSelectBot) {
+                  onSelectBot();
+                } else if (typeof window !== "undefined") {
+                  window.location.href = "/channels/connect/telegram-bot";
+                }
+              }}
+              className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-500 bg-white dark:bg-slate-900 text-left flex items-start justify-between gap-3 cursor-pointer transition-colors"
+            >
               <div className="flex items-start gap-3">
-                <Info className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
+                <Bot className="w-5 h-5 text-[#0088cc] shrink-0 mt-0.5" />
                 <div>
-                  <div className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                  <div className="text-sm font-bold text-slate-900 dark:text-white">
                     Telegram Bot
                   </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Connect a BotFather token for automated bot channels.
+                  <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                    Connect a BotFather token for automated bot channels and multi-bot support.
                   </div>
                 </div>
               </div>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-                Coming Later
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                Available
               </span>
-            </div>
+            </button>
           </div>
 
           <div className="flex items-center justify-between pt-2">

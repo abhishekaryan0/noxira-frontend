@@ -180,32 +180,6 @@ export default function ConnectChannelPlatformPage() {
             </div>
           </div>
 
-          {/* Telegram Type Switcher (Personal Account vs Bot) */}
-          {(rawSlug === "telegram" || isTelegramBot) && (
-            <div className="px-6 pt-4 pb-0 flex flex-wrap items-center gap-2">
-              <Link
-                href="/channels/connect/telegram"
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                  rawSlug === "telegram"
-                    ? "bg-sky-50 border-sky-300 text-sky-800 dark:bg-sky-950/50 dark:border-sky-800 dark:text-sky-200"
-                    : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                }`}
-              >
-                Personal Telegram Account (MTProto)
-              </Link>
-              <Link
-                href="/channels/connect/telegram-bot"
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                  isTelegramBot
-                    ? "bg-sky-50 border-sky-300 text-sky-800 dark:bg-sky-950/50 dark:border-sky-800 dark:text-sky-200"
-                    : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                }`}
-              >
-                Connect Telegram Bot (BotFather Token)
-              </Link>
-            </div>
-          )}
-
           <div className="p-6">
             {isTelegramBot ? (
               <TelegramBotWizard
@@ -223,6 +197,7 @@ export default function ConnectChannelPlatformPage() {
             ) : config.slug === "telegram" ? (
               <TelegramPersonalWizard
                 onBackToPlatforms={() => router.push("/channels")}
+                onSelectBot={() => router.push("/channels/connect/telegram-bot")}
                 onConnected={(channel) => {
                   toast({
                     title: "Telegram Connected",
