@@ -1,0 +1,560 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 0 0% 100%;
+  --foreground: 222 47% 11%;
+  --border: 214 32% 91%;
+  --input: 214 32% 91%;
+  --ring: 221 83% 53%;
+}
+
+* {
+  border-color: #e2e8f0;
+}
+
+html, body {
+  min-height: 100%;
+  background-color: #f8fafc;
+  color: #0f172a;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* ========================================================================== */
+/* DARK THEME SYSTEM                                                          */
+/* ========================================================================== */
+html.dark {
+  color-scheme: dark;
+}
+
+/* Ensure Main Landing Page & Client Login Page are 100% immune to dark mode overrides */
+.landing-page-root,
+.landing-page-root *,
+.login-page-root,
+.login-page-root * {
+  color-scheme: light !important;
+}
+
+html.dark body:has(.landing-page-root),
+html.dark body:has(.login-page-root),
+html.dark .landing-page-root,
+html.dark .login-page-root {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+html.dark .login-page-root {
+  background-color: #f8fafc !important;
+}
+
+html.dark .landing-page-root *,
+html.dark .login-page-root * {
+  border-color: #e2e8f0;
+}
+
+html.dark .landing-page-root .bg-white,
+html.dark .login-page-root .bg-white {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+html.dark .landing-page-root .bg-slate-50,
+html.dark .landing-page-root .bg-slate-50\/40,
+html.dark .landing-page-root .bg-slate-50\/50,
+html.dark .landing-page-root .bg-slate-50\/60,
+html.dark .landing-page-root .bg-slate-50\/70,
+html.dark .landing-page-root .bg-slate-50\/80,
+html.dark .landing-page-root .bg-slate-50\/90,
+html.dark .login-page-root .bg-slate-50,
+html.dark .login-page-root .bg-slate-50\/80 {
+  background-color: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+}
+
+html.dark .landing-page-root .bg-slate-100,
+html.dark .login-page-root .bg-slate-100 {
+  background-color: #f1f5f9 !important;
+  color: #334155 !important;
+}
+
+html.dark .landing-page-root .bg-slate-200,
+html.dark .login-page-root .bg-slate-200 {
+  background-color: #e2e8f0 !important;
+}
+
+html.dark .landing-page-root .text-slate-900,
+html.dark .login-page-root .text-slate-900 {
+  color: #0f172a !important;
+}
+
+html.dark .landing-page-root .text-slate-800,
+html.dark .login-page-root .text-slate-800 {
+  color: #1e293b !important;
+}
+
+html.dark .landing-page-root .text-slate-700,
+html.dark .login-page-root .text-slate-700 {
+  color: #334155 !important;
+}
+
+html.dark .landing-page-root .text-slate-600,
+html.dark .login-page-root .text-slate-600 {
+  color: #475569 !important;
+}
+
+html.dark .landing-page-root .text-slate-500,
+html.dark .login-page-root .text-slate-500 {
+  color: #64748b !important;
+}
+
+html.dark .landing-page-root .border-slate-100,
+html.dark .login-page-root .border-slate-100 {
+  border-color: #f1f5f9 !important;
+}
+
+html.dark .landing-page-root .border-slate-200,
+html.dark .landing-page-root .border-slate-200\/80,
+html.dark .landing-page-root .border-slate-200\/90,
+html.dark .login-page-root .border-slate-200,
+html.dark .login-page-root .border-slate-200\/80 {
+  border-color: #e2e8f0 !important;
+}
+
+html.dark .landing-page-root .bg-slate-900,
+html.dark .login-page-root .bg-slate-900 {
+  background-color: #0f172a !important;
+  color: #ffffff !important;
+}
+
+html.dark .landing-page-root .bg-blue-600,
+html.dark .login-page-root .bg-blue-600 {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+}
+
+html.dark, html.dark body {
+  background-color: #090d16 !important;
+  color: #f8fafc !important;
+}
+
+html.dark * {
+  border-color: #1e293b;
+}
+
+/* Dark mode surface elevations */
+html.dark .bg-white {
+  background-color: #111827 !important;
+  border-color: #1f2937 !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/40,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/90 {
+  background-color: #0c1220 !important;
+  border-color: #1f2937 !important;
+}
+
+html.dark .bg-slate-100 {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .bg-slate-200 {
+  background-color: #1e293b !important;
+}
+
+/* Dark mode typography */
+html.dark .text-slate-900 {
+  color: #f8fafc !important;
+}
+
+html.dark .text-slate-800 {
+  color: #e2e8f0 !important;
+}
+
+html.dark .text-slate-700 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-600 {
+  color: #94a3b8 !important;
+}
+
+html.dark .text-slate-500 {
+  color: #64748b !important;
+}
+
+/* Dark mode borders */
+html.dark .border-slate-100 {
+  border-color: #1e293b !important;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/90 {
+  border-color: #1f2937 !important;
+}
+
+html.dark .border-slate-300 {
+  border-color: #334155 !important;
+}
+
+/* Dark mode tables */
+html.dark table {
+  background-color: #111827 !important;
+}
+
+html.dark thead,
+html.dark thead tr {
+  background-color: #0c1220 !important;
+  border-color: #1f2937 !important;
+}
+
+html.dark thead th {
+  color: #94a3b8 !important;
+  background-color: #0c1220 !important;
+}
+
+html.dark tbody tr {
+  background-color: #111827 !important;
+  border-color: #1f2937 !important;
+}
+
+html.dark tbody tr:hover,
+html.dark table tr:hover,
+html.dark tr.group:hover,
+html.dark tr[class*="hover:bg"]:hover {
+  background-color: #1e293b !important;
+}
+
+/* Dark mode table pagination footers */
+html.dark [class*="border-t"][class*="px-4"][class*="py-3"] {
+  background-color: #0c1220 !important;
+  border-color: #1f2937 !important;
+}
+
+/* Dark mode modal dialog surfaces */
+html.dark [role="dialog"],
+html.dark div[class*="shadow-2xl"][class*="rounded-xl"] {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+}
+
+/* ========================================================================== */
+/* DARK MODE HOVER STATES & TINTED PILLS (CLIENT & ADMIN)                     */
+/* ========================================================================== */
+
+/* Dark mode hover on list items, rows, buttons, interactive cards */
+html.dark [class*="hover:bg-slate-50"]:hover,
+html.dark [class*="hover:bg-slate-100"]:hover,
+html.dark [class*="hover:bg-slate-200"]:hover,
+html.dark [class*="hover:bg-gray-50"]:hover,
+html.dark [class*="hover:bg-gray-100"]:hover,
+html.dark [class*="hover:bg-gray-200"]:hover,
+html.dark tr:hover,
+html.dark tbody tr:hover,
+html.dark .group:hover,
+html.dark div[class*="hover:bg"]:hover {
+  background-color: #1e293b !important;
+}
+
+/* Dark mode hover on blue action pills and buttons */
+html.dark [class*="hover:bg-blue-50"]:hover,
+html.dark [class*="hover:bg-blue-100"]:hover {
+  background-color: rgba(30, 58, 138, 0.45) !important;
+  color: #93c5fd !important;
+}
+
+/* Dark mode hover on emerald buttons */
+html.dark [class*="hover:bg-emerald-50"]:hover,
+html.dark [class*="hover:bg-emerald-100"]:hover {
+  background-color: rgba(6, 78, 59, 0.45) !important;
+  color: #6ee7b7 !important;
+}
+
+/* Dark mode hover on rose buttons */
+html.dark [class*="hover:bg-rose-50"]:hover,
+html.dark [class*="hover:bg-rose-100"]:hover {
+  background-color: rgba(136, 19, 55, 0.45) !important;
+  color: #fda4af !important;
+}
+
+/* Dark mode tinted pills/badges */
+html.dark .bg-blue-50,
+html.dark .bg-blue-50\/40,
+html.dark .bg-blue-50\/50,
+html.dark .bg-blue-50\/60,
+html.dark .bg-blue-50\/70,
+html.dark .bg-blue-50\/80 {
+  background-color: rgba(30, 58, 138, 0.3) !important;
+  border-color: rgba(59, 130, 246, 0.4) !important;
+}
+
+html.dark .bg-blue-100 {
+  background-color: rgba(30, 58, 138, 0.45) !important;
+  color: #93c5fd !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/40,
+html.dark .bg-emerald-50\/50,
+html.dark .bg-emerald-50\/60,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-50\/80 {
+  background-color: rgba(6, 78, 59, 0.35) !important;
+  border-color: rgba(16, 185, 129, 0.4) !important;
+}
+
+html.dark .bg-emerald-100 {
+  background-color: rgba(6, 78, 59, 0.45) !important;
+  color: #6ee7b7 !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/40,
+html.dark .bg-amber-50\/50,
+html.dark .bg-amber-50\/60,
+html.dark .bg-amber-50\/70,
+html.dark .bg-amber-50\/80 {
+  background-color: rgba(120, 53, 15, 0.35) !important;
+  border-color: rgba(245, 158, 11, 0.4) !important;
+}
+
+html.dark .bg-amber-100 {
+  background-color: rgba(120, 53, 15, 0.45) !important;
+  color: #fde68a !important;
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/40,
+html.dark .bg-rose-50\/50,
+html.dark .bg-rose-50\/60,
+html.dark .bg-rose-50\/70,
+html.dark .bg-rose-50\/80 {
+  background-color: rgba(136, 19, 55, 0.35) !important;
+  border-color: rgba(244, 63, 94, 0.4) !important;
+}
+
+html.dark .bg-rose-100 {
+  background-color: rgba(136, 19, 55, 0.45) !important;
+  color: #fda4af !important;
+}
+
+html.dark .bg-pink-50,
+html.dark .bg-pink-50\/40,
+html.dark .bg-pink-50\/50,
+html.dark .bg-pink-50\/60,
+html.dark .bg-pink-50\/70,
+html.dark .bg-pink-50\/80,
+html.dark .bg-pink-50\/90 {
+  background-color: rgba(131, 24, 67, 0.3) !important;
+  border-color: rgba(236, 72, 153, 0.5) !important;
+}
+
+html.dark .bg-pink-100 {
+  background-color: rgba(131, 24, 67, 0.45) !important;
+  color: #f472b6 !important;
+}
+
+html.dark .bg-sky-50,
+html.dark .bg-sky-50\/40,
+html.dark .bg-sky-50\/50,
+html.dark .bg-sky-50\/60,
+html.dark .bg-sky-50\/70,
+html.dark .bg-sky-50\/80,
+html.dark .bg-sky-50\/90 {
+  background-color: rgba(12, 74, 110, 0.35) !important;
+  border-color: rgba(14, 165, 233, 0.5) !important;
+}
+
+html.dark .bg-sky-100 {
+  background-color: rgba(12, 74, 110, 0.45) !important;
+  color: #7dd3fc !important;
+}
+
+html.dark .bg-purple-50,
+html.dark .bg-purple-50\/40,
+html.dark .bg-purple-50\/50,
+html.dark .bg-purple-50\/60,
+html.dark .bg-purple-50\/70,
+html.dark .bg-purple-50\/80 {
+  background-color: rgba(88, 28, 135, 0.35) !important;
+  border-color: rgba(168, 85, 247, 0.4) !important;
+}
+
+html.dark .bg-purple-100 {
+  background-color: rgba(88, 28, 135, 0.45) !important;
+  color: #d8b4fe !important;
+}
+
+/* Dark mode amber text high-contrast legibility */
+html.dark .text-amber-950,
+html.dark .text-amber-900 {
+  color: #fef3c7 !important;
+}
+
+html.dark .text-amber-800 {
+  color: #fde68a !important;
+}
+
+html.dark .text-amber-700 {
+  color: #fcd34d !important;
+}
+
+/* Dark mode channel badge text high-contrast legibility */
+html.dark .text-pink-700,
+html.dark .text-pink-800 {
+  color: #f472b6 !important;
+}
+
+html.dark .text-sky-700,
+html.dark .text-sky-800 {
+  color: #7dd3fc !important;
+}
+
+html.dark .text-blue-700,
+html.dark .text-blue-800 {
+  color: #93c5fd !important;
+}
+
+html.dark .text-emerald-700,
+html.dark .text-emerald-800 {
+  color: #6ee7b7 !important;
+}
+
+html.dark [class*="bg-[#E8F8EE]"] {
+  background-color: rgba(6, 78, 59, 0.3) !important;
+  border-color: rgba(16, 185, 129, 0.4) !important;
+}
+
+/* Dark mode selected ring glows */
+html.dark [class*="ring-[#25D366]"] {
+  --tw-ring-color: rgba(37, 211, 102, 0.45) !important;
+}
+html.dark [class*="ring-pink-500"] {
+  --tw-ring-color: rgba(236, 72, 153, 0.45) !important;
+}
+html.dark [class*="ring-blue-500"] {
+  --tw-ring-color: rgba(59, 130, 246, 0.45) !important;
+}
+html.dark [class*="ring-sky-500"] {
+  --tw-ring-color: rgba(14, 165, 233, 0.45) !important;
+}
+
+/* Dark mode dividers */
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1f2937 !important;
+}
+
+/* Dark mode form controls */
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark textarea,
+html.dark select {
+  background-color: #0c1220 !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b !important;
+}
+
+html.dark .shadow-card,
+html.dark .shadow-subtle,
+html.dark .shadow-xl {
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.6) !important;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Hide scrollbar while preserving scrolling functionality (e.g. sidebars) */
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+.no-scrollbar {
+  -ms-overflow-style: none !important; /* IE and Edge */
+  scrollbar-width: none !important; /* Firefox */
+}
+
+/* Badge animations & subtle highlights */
+.badge-pulse {
+  animation: pulse-dot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.9); }
+}
+
+@media print {
+  body {
+    background-color: white !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}
+/* ========================================================================== */
+/* ADMIN PANEL THEME TOKENS                                                   */
+/* ========================================================================== */
+
+/* Admin page background */
+.admin-page { background-color: #f1f5f9; }
+html.dark .admin-page { background-color: #0b1120 !important; color: #e2e8f0 !important; }
+
+/* Admin card surfaces */
+.admin-card { background-color: #ffffff; border-color: #e2e8f0; }
+html.dark .admin-card { background-color: #161d2e !important; border-color: #1e2d45 !important; }
+
+/* Admin header */
+.admin-header-bg { background-color: #ffffff; border-color: #e2e8f0; }
+html.dark .admin-header-bg { background-color: #0f1623 !important; border-color: #1e2d45 !important; }
+
+/* Admin sub-surface / table header / panel bg */
+.admin-surface { background-color: #f8fafc; }
+html.dark .admin-surface { background-color: #111827 !important; border-color: #1e2d45 !important; }
+
+/* Admin table rows */
+html.dark .admin-table-row { background-color: #161d2e !important; }
+html.dark .admin-table-row:hover { background-color: #1e2d45 !important; }
+
+/* Admin dropdown panels */
+html.dark .admin-dropdown { background-color: #161d2e !important; border-color: #1e2d45 !important; }
+/* dev-reload */
