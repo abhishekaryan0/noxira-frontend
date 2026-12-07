@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ClientLayout } from "@/components/client/ClientLayout";
 import { useAppStore } from "@/lib/store";
 import { useFeatureAccess } from "@/lib/entitlement-context";
+import { reportsApi, type ReportOverviewResponse } from "@/lib/reports-api";
 import { DashboardSubscriptionSummary } from "@/components/billing/DashboardSubscriptionSummary";
 import { LockedFeatureCard } from "@/components/billing/LockedFeatureCard";
 import { StatCardSkeletonGrid, ChartSkeleton, ListSkeleton, ErrorRetryState } from "@/components/shared/Skeletons";
@@ -63,13 +64,25 @@ export default function ClientDashboardPage() {
   } = useAppStore();
 
   const [showRecharge, setShowRecharge] = useState(false);
-  const [mounted, setMounted] = useState(false);
   const [timeRange, setTimeRange] = useState<"7d" | "30d" | "90d">("30d");
+  const [reportsOverview, setReportsOverview] = useState<ReportOverviewResponse | null>(null);
   const advancedAnalytics = useFeatureAccess("analytics.advanced");
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    if (!hasLoadedBootstrap || !activeCustomer?.id) return;
+    let cancelled = false;
+    reportsApi
+      .getOverview({ preset: timeRange, customerId: activeCustomer.id })
+      .then((data) => {
+        if (!cancelled) setReportsOverview(data);
+      })
+      .catch(() => {
+        if (!cancelled) setReportsOverview(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasLoadedBootstrap, activeCustomer?.id, timeRange]);
 
   // Derived Social Messaging Metrics directly from PostgreSQL records
   const activeChannelsCount = connectedChannels.filter((c) => c.status === "connected").length;
@@ -225,10 +238,31 @@ export default function ClientDashboardPage() {
               <div className="text-2xl font-bold text-slate-900 dark:text-white">
                 {totalConversations.toLocaleString()}
               </div>
-              <div className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1">
-                <TrendingUp className="w-3 h-3" />
-                <span>+14.2% MoM</span>
-              </div>
+              {(() => {
+                const pct = reportsOverview?.metrics?.totalConversations?.changePct ?? null;
+                if (pct === null) {
+                  return (
+                    <div className="text-[11px] text-slate-400 dark:text-slate-500 font-medium mt-1">
+                      In workspace
+                    </div>
+                  );
+                }
+                return (
+                  <div
+                    className={`flex items-center gap-1 text-[11px] font-semibold mt-1 ${
+                      pct >= 0
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-rose-600 dark:text-rose-400"
+                    }`}
+                  >
+                    <TrendingUp className="w-3 h-3" />
+                    <span>
+                      {pct >= 0 ? "+" : ""}
+                      {pct}% vs prior
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
           </div>
 
@@ -275,8 +309,28 @@ export default function ClientDashboardPage() {
               Avg Response Time
             </div>
             <div className="mt-2">
-              <div className="text-2xl font-bold text-slate-900 dark:text-white">1m 45s</div>
-              <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1">-14s faster</div>
+              {(() => {
+                const secs = reportsOverview?.metrics?.avgResponseSeconds?.value ?? null;
+                const pct = reportsOverview?.metrics?.avgResponseSeconds?.changePct ?? null;
+                const formatted =
+                  secs === null
+                    ? "—"
+                    : secs < 60
+                      ? `${secs}s`
+                      : `${Math.floor(secs / 60)}m ${secs % 60}s`;
+                return (
+                  <>
+                    <div className="text-2xl font-bold text-slate-900 dark:text-white">{formatted}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
+                      {secs === null
+                        ? "No reply data yet"
+                        : pct !== null
+                          ? `${pct > 0 ? "+" : ""}${pct}% vs prior`
+                          : "Calculated from replies"}
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           </div>
 
@@ -287,7 +341,11 @@ export default function ClientDashboardPage() {
             </div>
             <div className="mt-2">
               <div className="text-2xl font-bold text-slate-900 dark:text-white">{activeChannelsCount}</div>
-              <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium mt-1">100% Webhook OK</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
+                {activeChannelsCount > 0
+                  ? `${connectedChannels.length} total configured`
+                  : "No channels connected"}
+              </div>
             </div>
           </div>
         </div>
@@ -455,7 +513,12 @@ export default function ClientDashboardPage() {
             </div>
 
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {conversations.slice(0, 5).map((conv) => (
+              {conversations.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                  No customer inquiries yet. Connect a channel to start receiving messages.
+                </div>
+              ) : (
+                conversations.slice(0, 5).map((conv) => (
                 <div
                   key={conv.id}
                   className="py-3 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/80 rounded-lg px-2 transition-colors cursor-pointer group"
@@ -501,7 +564,8 @@ export default function ClientDashboardPage() {
                     </Link>
                   </div>
                 </div>
-              ))}
+              ))
+              )}
             </div>
           </div>
 
@@ -519,7 +583,12 @@ export default function ClientDashboardPage() {
               </div>
 
               <div className="space-y-3">
-                {connectedChannels.map((chan) => (
+                {connectedChannels.length === 0 ? (
+                  <div className="py-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                    No channels connected yet.
+                  </div>
+                ) : (
+                  connectedChannels.map((chan) => (
                   <div
                     key={chan.id}
                     className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/60 flex items-center justify-between"
@@ -549,11 +618,18 @@ export default function ClientDashboardPage() {
                       </div>
                     </div>
 
-                    <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full shrink-0">
-                      Online
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 border ${
+                        chan.status === "connected"
+                          ? "text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800"
+                          : "text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800"
+                      }`}
+                    >
+                      {chan.status === "connected" ? "Online" : "Disconnected"}
                     </span>
                   </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
 
