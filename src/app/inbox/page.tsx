@@ -54,6 +54,8 @@ export default function UnifiedInboxPage() {
     teamMembers,
     savedReplies,
     sendConversationMessage,
+    loadConversationMessages,
+    retryConversationMessage,
     markConversationStatus,
     assignConversation,
     addTagToConversation,
@@ -144,6 +146,13 @@ export default function UnifiedInboxPage() {
       conversations[0]
     );
   }, [conversations, selectedConvId, filteredConversations]);
+
+  // Sync persisted messages from PostgreSQL whenever active conversation changes
+  useEffect(() => {
+    if (activeConversation?.id) {
+      void loadConversationMessages(activeConversation.id);
+    }
+  }, [activeConversation?.id, loadConversationMessages]);
 
   // Handle Send message / note
   const handleSendMessage = () => {
@@ -754,7 +763,29 @@ export default function UnifiedInboxPage() {
                             }`}
                           >
                             <span title={formatDateTime(msg.timestamp)}>{formatTime(msg.timestamp)}</span>
-                            {isAgent && <CheckCheck className="w-3.5 h-3.5 text-blue-600" />}
+                            {isAgent && msg.status === "sending" && (
+                              <span className="text-[10px] text-slate-400">Sending...</span>
+                            )}
+                            {isAgent && msg.status === "sent" && (
+                              <Check className="w-3.5 h-3.5 text-slate-400" />
+                            )}
+                            {isAgent && (msg.status === "delivered" || msg.status === "read" || !msg.status) && (
+                              <CheckCheck className="w-3.5 h-3.5 text-blue-600" />
+                            )}
+                            {isAgent && msg.status === "failed" && (
+                              <span className="inline-flex items-center gap-1.5 text-rose-600 dark:text-rose-400 font-semibold">
+                                <span title={msg.errorReason || "Delivery failed"}>Failed</span>
+                                {!msg.id.startsWith("temp-") && (
+                                  <button
+                                    type="button"
+                                    onClick={() => retryConversationMessage(activeConversation.id, msg.id)}
+                                    className="underline hover:text-rose-700"
+                                  >
+                                    Retry
+                                  </button>
+                                )}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>

@@ -311,4 +311,97 @@ export const apiClient = {
       method: "PATCH",
       body: JSON.stringify({ teamId }),
     }),
+
+  startTelegramPersonal: (phoneNumber: string) =>
+    apiRequest("/channels/telegram/personal/start", {
+      method: "POST",
+      body: JSON.stringify({ phoneNumber }),
+    }),
+
+  verifyTelegramPersonalCode: (attemptId: string, code: string) =>
+    apiRequest("/channels/telegram/personal/verify-code", {
+      method: "POST",
+      body: JSON.stringify({ attemptId, code }),
+    }),
+
+  verifyTelegramPersonalPassword: (attemptId: string, password: string) =>
+    apiRequest("/channels/telegram/personal/verify-password", {
+      method: "POST",
+      body: JSON.stringify({ attemptId, password }),
+    }),
+
+  syncTelegramPersonal: (channelId: string) =>
+    apiRequest(`/channels/telegram/personal/${channelId}/sync`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  listTelegramBots: () => apiRequest("/channels/telegram/bots", { cache: "no-store" }),
+
+  inspectTelegramBotToken: (token: string) =>
+    apiRequest("/channels/telegram/bots/inspect", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    }),
+
+  connectTelegramBot: (payload: {
+    token: string;
+    internalName?: string;
+    confirmReplaceWebhook?: boolean;
+    teamIds?: string[];
+    defaultRoutingTeamId?: string | null;
+    routingStrategy?: string;
+  }) =>
+    apiRequest("/channels/telegram/bots/connect", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  renameTelegramBot: (channelId: string, internalName: string) =>
+    apiRequest(`/channels/telegram/bots/${channelId}/rename`, {
+      method: "PATCH",
+      body: JSON.stringify({ internalName }),
+    }),
+
+  getTelegramBotHealth: (channelId: string) =>
+    apiRequest(`/channels/telegram/bots/${channelId}/health`, { cache: "no-store" }),
+
+  reconnectTelegramBotWebhook: (channelId: string) =>
+    apiRequest(`/channels/telegram/bots/${channelId}/reconnect`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  disconnectTelegramBot: (channelId: string) =>
+    apiRequest(`/channels/telegram/bots/${channelId}/disconnect`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  listAdminTelegramBots: () => apiRequest("/admin/channels/telegram-bots", { cache: "no-store" }),
+
+  getConversationMessages: (conversationId: string, page = 1, limit = 100) =>
+    apiRequest(`/conversations/${encodeURIComponent(conversationId)}/messages?page=${page}&limit=${limit}`, {
+      cache: "no-store",
+    }),
+
+  sendInboxMessage: (
+    conversationId: string,
+    payload: {
+      content: string;
+      clientMessageId?: string;
+      isInternalNote?: boolean;
+      attachments?: unknown[];
+    },
+  ) =>
+    apiRequest(`/conversations/${encodeURIComponent(conversationId)}/messages`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  retryInboxMessage: (conversationId: string, messageId: string) =>
+    apiRequest(`/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/retry`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
 };

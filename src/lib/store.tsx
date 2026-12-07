@@ -27,7 +27,7 @@ import {
   BroadcastStatus,
 } from "@/types";
 import { getClientSession, impersonateCustomer, stopImpersonation } from "./auth";
-import { API_BASE_URL, apiRequest, getStoredAccessToken } from "./api-client";
+import { API_BASE_URL, apiClient, apiRequest, getStoredAccessToken } from "./api-client";
 
 function backendFetch(path: string, init: RequestInit = {}) {
   const token = getStoredAccessToken();
@@ -90,6 +90,8 @@ interface AppContextType {
     isInternalNote?: boolean,
     attachments?: { type: "image" | "file"; url: string; name: string }[]
   ) => ChatMessage;
+  loadConversationMessages: (conversationId: string) => Promise<void>;
+  retryConversationMessage: (conversationId: string, messageId: string) => Promise<void>;
   markConversationStatus: (conversationId: string, status: "open" | "resolved") => void;
   assignConversation: (conversationId: string, agentName: string, agentId?: string) => void;
   addTagToConversation: (conversationId: string, tag: string) => void;
@@ -1341,6 +1343,65 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [toast]
   );
 
+  const historyRequestTokenRef = React.useRef<Record<string, number>>({});
+
+  const mapServerMessage = (m: any, fallbackChannelType: SocialChannelType): ChatMessage => ({
+    id: m.id,
+    conversationId: m.conversationId,
+    sender: (String(m.sender || "agent").toLowerCase() as ChatMessage["sender"]),
+    senderName: m.senderName || "Support Agent",
+    senderAvatar: m.senderAvatar || undefined,
+    content: m.content,
+    timestamp: m.createdAt || m.timestamp || new Date().toISOString(),
+    status: (String(m.status || "sent").toLowerCase() as ChatMessage["status"]),
+    errorReason: m.errorReason || undefined,
+    clientMessageId: m.clientMessageId || undefined,
+    channelType: (String(m.channelType || fallbackChannelType).toLowerCase() as SocialChannelType),
+    isInternalNote: Boolean(m.isInternalNote),
+    attachments: Array.isArray(m.attachments) ? m.attachments : undefined,
+  });
+
+  const loadConversationMessages = useCallback(async (conversationId: string) => {
+    if (!conversationId) return;
+    const reqToken = (historyRequestTokenRef.current[conversationId] || 0) + 1;
+    historyRequestTokenRef.current[conversationId] = reqToken;
+
+    try {
+      const res: any = await apiClient.getConversationMessages(conversationId, 1, 100);
+      if (historyRequestTokenRef.current[conversationId] !== reqToken) return;
+      const rows = Array.isArray(res?.data) ? res.data : [];
+
+      setConversations((prev) =>
+        prev.map((conv) => {
+          if (conv.id !== conversationId) return conv;
+          const mapped = rows.map((m: any) => mapServerMessage(m, conv.channelType));
+          // Preserve any in-flight optimistic messages not yet reconciled
+          const inFlight = conv.messages.filter(
+            (m) =>
+              m.id.startsWith("temp-") &&
+              !mapped.some((srv: ChatMessage) => srv.clientMessageId && srv.clientMessageId === m.clientMessageId),
+          );
+          const merged = [...mapped, ...inFlight];
+          const nonNotes = merged.filter((m) => !m.isInternalNote);
+          const latest = nonNotes[nonNotes.length - 1];
+          return {
+            ...conv,
+            messages: merged,
+            ...(latest
+              ? {
+                  lastMessage: latest.content,
+                  lastMessageTime: latest.timestamp,
+                  lastMessageSender: latest.sender === "customer" ? "customer" : "agent",
+                }
+              : {}),
+          };
+        }),
+      );
+    } catch (err) {
+      console.error("Load conversation messages error:", err);
+    }
+  }, []);
+
   const sendConversationMessage = useCallback(
     (
       conversationId: string,
@@ -1349,14 +1410,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       attachments?: { type: "image" | "file"; url: string; name: string }[]
     ): ChatMessage => {
       const timeStr = new Date().toISOString();
-      const newMsg: ChatMessage = {
-        id: `msg-${Date.now()}`,
+      const clientMessageId =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `cli-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+      const tempMsg: ChatMessage = {
+        id: `temp-${clientMessageId}`,
+        clientMessageId,
         conversationId,
         sender: "agent",
         senderName: activeCustomer.ownerName || "Support Agent",
         content,
         timestamp: timeStr,
-        status: "sent",
+        status: isInternalNote ? "sent" : "sending",
         channelType: "whatsapp",
         isInternalNote,
         attachments,
@@ -1365,7 +1432,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setConversations((prev) =>
         prev.map((conv) => {
           if (conv.id !== conversationId) return conv;
-          newMsg.channelType = conv.channelType;
+          tempMsg.channelType = conv.channelType;
 
           if (isInternalNote) {
             const noteObj = {
@@ -1386,19 +1453,127 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             lastMessageTime: timeStr,
             lastMessageSender: "agent",
             unreadCount: 0,
-            messages: [...conv.messages, newMsg],
+            messages: [...conv.messages, tempMsg],
           };
         })
       );
 
-      backendFetch(`/conversations/${encodeURIComponent(conversationId)}/messages`, {
-        method: "POST",
-        body: JSON.stringify({ content, isInternalNote, attachments }),
-      }).catch((e) => console.error("Send message API error:", e));
+      void apiClient
+        .sendInboxMessage(conversationId, {
+          content,
+          clientMessageId,
+          isInternalNote,
+          attachments,
+        })
+        .then((res: any) => {
+          const persistedRaw = res?.data ?? res;
+          if (!persistedRaw?.id || isInternalNote) return;
 
-      return newMsg;
+          setConversations((prev) =>
+            prev.map((conv) => {
+              if (conv.id !== conversationId) return conv;
+              const persisted = mapServerMessage(persistedRaw, conv.channelType);
+              const replaced = conv.messages
+                .filter((m) => m.id !== persisted.id)
+                .map((m) => (m.id === tempMsg.id || m.clientMessageId === clientMessageId ? persisted : m));
+              const exists = replaced.some((m) => m.id === persisted.id);
+              const nextMessages = exists ? replaced : [...replaced, persisted];
+
+              return {
+                ...conv,
+                lastMessage: persisted.content,
+                lastMessageTime: persisted.timestamp,
+                lastMessageSender: "agent",
+                messages: nextMessages,
+              };
+            }),
+          );
+
+          if (String(persistedRaw.status || "").toUpperCase() === "FAILED") {
+            toast({
+              title: "Message Delivery Failed",
+              message: persistedRaw.errorReason || "Provider failed to accept this message. You can retry.",
+              type: "error",
+            });
+          }
+        })
+        .catch((err: any) => {
+          const errMsg = err?.message || "Failed to send message";
+          setConversations((prev) =>
+            prev.map((conv) => {
+              if (conv.id !== conversationId) return conv;
+              return {
+                ...conv,
+                messages: conv.messages.map((m) =>
+                  m.id === tempMsg.id ? { ...m, status: "failed", errorReason: errMsg } : m,
+                ),
+              };
+            }),
+          );
+          toast({ title: "Send Failed", message: errMsg, type: "error" });
+        });
+
+      return tempMsg;
     },
-    [activeCustomer.ownerName]
+    [activeCustomer.ownerName, toast]
+  );
+
+  const retryConversationMessage = useCallback(
+    async (conversationId: string, messageId: string) => {
+      setConversations((prev) =>
+        prev.map((conv) =>
+          conv.id === conversationId
+            ? {
+                ...conv,
+                messages: conv.messages.map((m) =>
+                  m.id === messageId ? { ...m, status: "sending", errorReason: undefined } : m,
+                ),
+              }
+            : conv,
+        ),
+      );
+
+      try {
+        const res: any = await apiClient.retryInboxMessage(conversationId, messageId);
+        const updatedRaw = res?.data ?? res;
+        if (!updatedRaw?.id) return;
+
+        setConversations((prev) =>
+          prev.map((conv) => {
+            if (conv.id !== conversationId) return conv;
+            const updated = mapServerMessage(updatedRaw, conv.channelType);
+            return {
+              ...conv,
+              messages: conv.messages.map((m) => (m.id === messageId ? updated : m)),
+            };
+          }),
+        );
+
+        if (String(updatedRaw.status || "").toUpperCase() === "FAILED") {
+          toast({
+            title: "Retry Failed",
+            message: updatedRaw.errorReason || "Provider rejected retry.",
+            type: "error",
+          });
+        }
+      } catch (err: any) {
+        const errMsg = err?.message || "Retry failed";
+        setConversations((prev) =>
+          prev.map((conv) =>
+            conv.id === conversationId
+              ? {
+                  ...conv,
+                  messages: conv.messages.map((m) =>
+                    m.id === messageId ? { ...m, status: "failed", errorReason: errMsg } : m,
+                  ),
+                }
+              : conv,
+          ),
+        );
+        toast({ title: "Retry Failed", message: errMsg, type: "error" });
+      }
+    },
+    [toast],
   );
 
   const markConversationStatus = useCallback(
@@ -1848,6 +2023,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         disconnectChannel,
         reconnectChannel,
         sendConversationMessage,
+        loadConversationMessages,
+        retryConversationMessage,
         markConversationStatus,
         assignConversation,
         addTagToConversation,

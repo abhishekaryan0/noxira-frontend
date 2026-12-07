@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ClientLayout } from "@/components/client/ClientLayout";
 import { UsageLimitWarning } from "@/components/billing/UsageLimitWarning";
 import { useAppStore } from "@/lib/store";
@@ -11,10 +13,10 @@ import { teamApi, TeamItem } from "@/lib/team-api";
 import { formatDate, formatDateTime, formatRelativeTime } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { ChannelTeamAccessModal } from "@/components/channels/ChannelTeamAccessModal";
-import { SocialChannelType, ConnectedChannel, RoutingStrategy } from "@/types";
+import { CHANNEL_PLATFORM_CONFIGS, CONNECTABLE_PLATFORMS } from "@/lib/channel-configs";
+import { SocialChannelType, ConnectedChannel } from "@/types";
 import {
   Radio,
   Plus,
@@ -43,6 +45,7 @@ import {
 const PAGE_LIMIT = 8;
 
 export default function ConnectedChannelsPage() {
+  const router = useRouter();
   const { connectedChannels: storeChannels } = useAppStore();
   const { user } = useAuth();
   const { toast } = useToast();
@@ -60,19 +63,7 @@ export default function ConnectedChannelsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [teamFilter, setTeamFilter] = useState<string>("all");
 
-  // Wizard state
-  const [showWizard, setShowWizard] = useState(false);
-  const [selectedChannelType, setSelectedChannelType] = useState<SocialChannelType>("whatsapp");
-  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
-  const [accountName, setAccountName] = useState("");
-  const [accountUsername, setAccountUsername] = useState("");
-  const [accountIdentifier, setAccountIdentifier] = useState("");
-  const [wizardTeamIds, setWizardTeamIds] = useState<string[]>([]);
-  const [wizardDefaultTeamId, setWizardDefaultTeamId] = useState<string | null>(null);
-  const [wizardRoutingStrategy, setWizardRoutingStrategy] = useState<RoutingStrategy>("MANUAL");
-  const [isVerifying, setIsVerifying] = useState(false);
-
-  // Modals
+  // Modals (team access & disconnect confirmation only)
   const [confirmDisconnectId, setConfirmDisconnectId] = useState<string | null>(null);
   const [accessModalChannel, setAccessModalChannel] = useState<ConnectedChannel | null>(null);
   const [busyChannelId, setBusyChannelId] = useState<string | null>(null);
@@ -112,13 +103,19 @@ export default function ConnectedChannelsPage() {
       ]);
 
       const rawChannels = channelsRes?.data ?? channelsRes;
-      const list: ConnectedChannel[] = Array.isArray(rawChannels)
+      const rawList: any[] = Array.isArray(rawChannels)
         ? rawChannels
         : rawChannels?.channels || [];
+      const list: ConnectedChannel[] = rawList.map((c) => ({
+        ...c,
+        channelType: String(c.channelType || "whatsapp").toLowerCase() as SocialChannelType,
+        status: String(c.status || "disconnected").toLowerCase() as ConnectedChannel["status"],
+        webhookStatus: String(c.webhookStatus || "healthy").toLowerCase() as ConnectedChannel["webhookStatus"],
+      }));
       setChannels(list);
-      setTotalCount(rawChannels?.pagination?.total ?? list.length);
-      setTotalPages(rawChannels?.pagination?.totalPages ?? 1);
-      setTeams(teamsRes?.teams || []);
+      setTotalCount(channelsRes?.meta?.total ?? rawChannels?.pagination?.total ?? list.length);
+      setTotalPages(channelsRes?.meta?.totalPages ?? rawChannels?.pagination?.totalPages ?? 1);
+      setTeams(Array.isArray(teamsRes) ? teamsRes : teamsRes?.teams || []);
     } catch (err: any) {
       toast({ title: "Error", message: err?.message || "Failed to load channels", type: "error" });
     } finally {
@@ -136,132 +133,51 @@ export default function ConnectedChannelsPage() {
   const activeChannels = channels.filter((c) => c.status === "connected").length;
   const totalMessagesProcessed = channels.reduce((sum, c) => sum + (c.totalConversations || 0), 0);
 
-  const channelConfigMap: Record<
-    SocialChannelType,
-    {
-      title: string;
-      brandColor: string;
-      badgeColor: string;
-      icon: React.ComponentType<{ className?: string }>;
-      placeholderName: string;
-      placeholderId: string;
-      placeholderUsername: string;
-      labelId: string;
-      docsHint: string;
-    }
-  > = {
-    whatsapp: {
-      title: "WhatsApp Business API",
-      brandColor: "bg-[#25D366] text-white",
-      badgeColor: "bg-[#E8F8EE] text-[#075E54] border-[#b5e7c8]",
-      icon: WhatsAppIcon,
-      placeholderName: "Noxira Sales WhatsApp",
-      placeholderId: "+91 98112 34567",
-      placeholderUsername: "noxira-sales-wa",
-      labelId: "Registered Business Phone Number (E.164 format)",
-      docsHint: "Meta Cloud API WABA - Connect multiple WhatsApp Business numbers",
-    },
-    messenger: {
-      title: "Facebook Messenger",
-      brandColor: "bg-[#0084FF] text-white",
-      badgeColor: "bg-blue-50 text-blue-700 border-blue-200",
-      icon: MessengerIcon,
-      placeholderName: "Noxira Store Page",
-      placeholderId: "fb_page_108492019",
-      placeholderUsername: "@noxirastore",
-      labelId: "Facebook Page ID",
-      docsHint: "Meta Graph API v19.0 - Connect multiple Facebook Pages independently",
-    },
-    instagram: {
-      title: "Instagram Direct",
-      brandColor: "bg-gradient-to-tr from-[#F58529] via-[#DD2A7B] to-[#8134AF] text-white",
-      badgeColor: "bg-pink-50 text-pink-700 border-pink-200",
-      icon: InstagramIcon,
-      placeholderName: "Noxira Official IG",
-      placeholderId: "ig_biz_9948201",
-      placeholderUsername: "@noxira.official",
-      labelId: "Instagram Business Account ID or Handle",
-      docsHint: "Instagram Messaging API - Connect multiple professional accounts",
-    },
-    telegram: {
-      title: "Telegram Bot",
-      brandColor: "bg-[#0088cc] text-white",
-      badgeColor: "bg-sky-50 text-sky-700 border-sky-200",
-      icon: TelegramIcon,
-      placeholderName: "Noxira Support Bot",
-      placeholderId: "@noxira_support_bot",
-      placeholderUsername: "@noxira_support_bot",
-      labelId: "Telegram Bot Username (@botname)",
-      docsHint: "Telegram Bot API Webhooks with SSL / TLS 1.3 mutual auth",
-    },
-    website_chat: {
-      title: "Website Live Chat",
-      brandColor: "bg-indigo-600 text-white",
-      badgeColor: "bg-indigo-50 text-indigo-700 border-indigo-200",
-      icon: Radio,
-      placeholderName: "Website Live Chat",
-      placeholderId: "website-widget",
-      placeholderUsername: "website-widget",
-      labelId: "Widget Identifier",
-      docsHint: "Managed automatically via Website Chat Widgets",
-    },
-  };
-
-  const handleStartConnect = (type: SocialChannelType) => {
-    setSelectedChannelType(type);
-    setAccountName("");
-    setAccountUsername("");
-    setAccountIdentifier("");
-    setWizardTeamIds([]);
-    setWizardDefaultTeamId(null);
-    setWizardRoutingStrategy("MANUAL");
-    setWizardStep(1);
-    setShowWizard(true);
-  };
-
-  const toggleWizardTeam = (teamId: string) => {
-    setWizardTeamIds((prev) => {
-      if (prev.includes(teamId)) {
-        const next = prev.filter((id) => id !== teamId);
-        if (wizardDefaultTeamId === teamId) {
-          setWizardDefaultTeamId(next[0] ?? null);
-        }
-        return next;
-      }
-      const next = [...prev, teamId];
-      if (!wizardDefaultTeamId) setWizardDefaultTeamId(teamId);
-      return next;
-    });
-  };
-
-  const handleWizardSubmit = async () => {
-    const finalName = accountName.trim() || channelConfigMap[selectedChannelType].placeholderName;
-    const finalIdentifier =
-      accountIdentifier.trim() || channelConfigMap[selectedChannelType].placeholderId;
-
-    setIsVerifying(true);
-    try {
-      await apiClient.connectChannel({
-        channelType: selectedChannelType,
-        name: finalName,
-        username: accountUsername.trim() || null,
-        identifier: finalIdentifier,
-        routingStrategy: wizardRoutingStrategy,
-        teamIds: wizardTeamIds,
-        defaultRoutingTeamId: wizardDefaultTeamId,
-      });
-      toast({ title: "Channel Connected", message: `${finalName} connected successfully`, type: "success" });
-      setShowWizard(false);
-      setWizardStep(1);
-      await fetchChannels();
-    } catch (err: any) {
-      toast({ title: "Connection Failed", message: err?.message || "Failed to connect channel", type: "error" });
-    } finally {
-      setIsVerifying(false);
-    }
-  };
+  const channelConfigMap = CHANNEL_PLATFORM_CONFIGS;
 
   const handleReconnect = async (chan: ConnectedChannel) => {
+    if (chan.channelType === "telegram" && chan.connectionType === "TELEGRAM_BOT") {
+      if (chan.status !== "connected") {
+        router.push("/channels/connect/telegram-bot");
+        return;
+      }
+      setBusyChannelId(chan.id);
+      try {
+        await apiClient.reconnectTelegramBotWebhook(chan.id);
+        toast({ title: "Webhook Reconnected", message: `${chan.name} webhook verified.`, type: "success" });
+        await fetchChannels();
+      } catch (err: any) {
+        toast({ title: "Reconnect Failed", message: err?.message || "Failed to reconnect bot webhook", type: "error" });
+      } finally {
+        setBusyChannelId(null);
+      }
+      return;
+    }
+
+    if (chan.channelType === "telegram" && chan.connectionType === "PERSONAL") {
+      if (chan.status === "connected") {
+        setBusyChannelId(chan.id);
+        try {
+          const res: any = await apiClient.syncTelegramPersonal(chan.id);
+          const synced = res?.data?.syncedMessages ?? 0;
+          toast({
+            title: "Telegram Synced",
+            message: synced > 0 ? `Synced ${synced} recent messages.` : "Telegram personal chats are up to date.",
+            type: "success",
+          });
+          await fetchChannels();
+        } catch (err: any) {
+          toast({ title: "Sync Failed", message: err?.message || "Failed to sync Telegram chats", type: "error" });
+        } finally {
+          setBusyChannelId(null);
+        }
+        return;
+      }
+
+      router.push("/channels/connect/telegram");
+      return;
+    }
+
     setBusyChannelId(chan.id);
     try {
       await apiClient.reconnectChannel(chan.id);
@@ -269,6 +185,41 @@ export default function ConnectedChannelsPage() {
       await fetchChannels();
     } catch (err: any) {
       toast({ title: "Reconnect Failed", message: err?.message || "Failed to reconnect channel", type: "error" });
+    } finally {
+      setBusyChannelId(null);
+    }
+  };
+
+  const handleTestBotHealth = async (chan: ConnectedChannel) => {
+    setBusyChannelId(chan.id);
+    try {
+      const res: any = await apiClient.getTelegramBotHealth(chan.id);
+      const health = res?.data?.health ?? res?.health;
+      toast({
+        title: health?.urlMatches ? "Telegram Bot Healthy" : "Webhook Attention Needed",
+        message: health?.urlMatches
+          ? `@${health.botUsername || chan.name}: Webhook verified (${health.pendingUpdateCount} pending updates).`
+          : health?.lastErrorMessage || "Webhook URL mismatch. Click Reconnect to restore.",
+        type: health?.urlMatches ? "success" : "info",
+      });
+      await fetchChannels();
+    } catch (err: any) {
+      toast({ title: "Health Check Failed", message: err?.message || "Could not verify bot health", type: "error" });
+    } finally {
+      setBusyChannelId(null);
+    }
+  };
+
+  const handleRenameBot = async (chan: ConnectedChannel) => {
+    const nextName = window.prompt("Enter internal connection name for this Telegram bot:", chan.name);
+    if (!nextName || !nextName.trim() || nextName.trim() === chan.name) return;
+    setBusyChannelId(chan.id);
+    try {
+      await apiClient.renameTelegramBot(chan.id, nextName.trim());
+      toast({ title: "Renamed", message: `Bot connection renamed to ${nextName.trim()}.`, type: "success" });
+      await fetchChannels();
+    } catch (err: any) {
+      toast({ title: "Rename Failed", message: err?.message || "Failed to rename bot", type: "error" });
     } finally {
       setBusyChannelId(null);
     }
@@ -316,13 +267,12 @@ export default function ConnectedChannelsPage() {
 
           {canConnect && (
             <div className="flex items-center gap-2.5">
-              <Button
-                onClick={() => handleStartConnect("whatsapp")}
-                className="bg-blue-600 hover:bg-blue-700 text-white gap-2 shadow-subtle"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Connect Account</span>
-              </Button>
+              <Link href="/inbox">
+                <Button variant="outline" className="gap-2">
+                  <span>Open Unified Inbox</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Button>
+              </Link>
             </div>
           )}
         </div>
@@ -382,6 +332,54 @@ export default function ConnectedChannelsPage() {
             </div>
           </div>
         </div>
+
+        {/* Connect a Channel Platform Cards */}
+        {canConnect && (
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-subtle space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Connect a Messaging Channel
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Select a platform below to open its dedicated connection page.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+              {CONNECTABLE_PLATFORMS.map((item) => {
+                const IconComp = item.icon;
+                return (
+                  <div
+                    key={item.routeSlug}
+                    className="p-4 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex flex-col justify-between hover:border-blue-300 dark:hover:border-blue-800 transition-colors"
+                  >
+                    <div>
+                      <div className={`w-9 h-9 rounded-lg flex items-center justify-center mb-3 ${item.brandColor}`}>
+                        <IconComp className="w-5 h-5" />
+                      </div>
+                      <div className="text-sm font-bold text-slate-900 dark:text-white">{item.title}</div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                        {item.description}
+                      </p>
+                    </div>
+                    <Link href={`/channels/connect/${item.routeSlug}`} className="mt-4 block">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full text-xs font-semibold border-slate-200 dark:border-slate-700 hover:bg-blue-600 hover:text-white hover:border-blue-600 dark:text-slate-200 flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{item.buttonLabel}</span>
+                      </Button>
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Search & Filters */}
         <div className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-subtle flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
@@ -472,27 +470,30 @@ export default function ConnectedChannelsPage() {
             </p>
             {canConnect && (
               <div className="flex flex-wrap items-center justify-center gap-3">
-                <Button
-                  onClick={() => handleStartConnect("whatsapp")}
-                  className="bg-[#25D366] hover:bg-[#20ba5a] text-white text-xs gap-2"
-                >
-                  <WhatsAppIcon className="w-4 h-4" />
-                  <span>Connect WhatsApp</span>
-                </Button>
-                <Button
-                  onClick={() => handleStartConnect("instagram")}
-                  className="bg-gradient-to-r from-pink-500 to-purple-600 hover:opacity-90 text-white text-xs gap-2"
-                >
-                  <InstagramIcon className="w-4 h-4" />
-                  <span>Connect Instagram</span>
-                </Button>
-                <Button
-                  onClick={() => handleStartConnect("messenger")}
-                  className="bg-[#0084FF] hover:bg-[#0074e0] text-white text-xs gap-2"
-                >
-                  <MessengerIcon className="w-4 h-4" />
-                  <span>Connect Messenger</span>
-                </Button>
+                <Link href="/channels/connect/whatsapp">
+                  <Button className="bg-[#25D366] hover:bg-[#20ba5a] text-white text-xs gap-2">
+                    <WhatsAppIcon className="w-4 h-4" />
+                    <span>Connect WhatsApp</span>
+                  </Button>
+                </Link>
+                <Link href="/channels/connect/instagram">
+                  <Button className="bg-gradient-to-r from-pink-500 to-purple-600 hover:opacity-90 text-white text-xs gap-2">
+                    <InstagramIcon className="w-4 h-4" />
+                    <span>Connect Instagram</span>
+                  </Button>
+                </Link>
+                <Link href="/channels/connect/messenger">
+                  <Button className="bg-[#0084FF] hover:bg-[#0074e0] text-white text-xs gap-2">
+                    <MessengerIcon className="w-4 h-4" />
+                    <span>Connect Messenger</span>
+                  </Button>
+                </Link>
+                <Link href="/channels/connect/telegram">
+                  <Button className="bg-[#2AABEE] hover:bg-[#229ED9] text-white text-xs gap-2">
+                    <TelegramIcon className="w-4 h-4" />
+                    <span>Connect Telegram</span>
+                  </Button>
+                </Link>
               </div>
             )}
           </div>
@@ -534,8 +535,18 @@ export default function ConnectedChannelsPage() {
                                 {chan.name}
                               </h3>
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${cfg.badgeColor}`}>
-                                {cfg.title.split(" ")[0]}
+                                {cfg.shortTitle}
                               </span>
+                              {chan.connectionType === "PERSONAL" && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800">
+                                  Personal Account
+                                </span>
+                              )}
+                              {chan.connectionType === "TELEGRAM_BOT" && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800">
+                                  Telegram Bot
+                                </span>
+                              )}
                             </div>
                             <div className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
                               {chan.username ? `${chan.username} · ` : ""}
@@ -658,7 +669,7 @@ export default function ConnectedChannelsPage() {
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors shadow-subtle disabled:opacity-50"
                             >
                               <RefreshCw className={`w-3.5 h-3.5 ${isBusy ? "animate-spin" : ""}`} />
-                              <span>Reconnect</span>
+                              <span>{chan.channelType === "telegram" && chan.connectionType === "PERSONAL" ? "Sync Chats" : "Reconnect"}</span>
                             </button>
                           ) : (
                             <button
@@ -670,6 +681,26 @@ export default function ConnectedChannelsPage() {
                               <span>Re-activate</span>
                             </button>
                           )
+                        )}
+
+                        {chan.channelType === "telegram" && chan.connectionType === "TELEGRAM_BOT" && isConnected && (
+                          <>
+                            <button
+                              disabled={isBusy}
+                              onClick={() => handleTestBotHealth(chan)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-xs font-semibold transition-colors disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Test Health</span>
+                            </button>
+                            <button
+                              disabled={isBusy}
+                              onClick={() => handleRenameBot(chan)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold transition-colors disabled:opacity-50"
+                            >
+                              <span>Rename</span>
+                            </button>
+                          </>
                         )}
                       </div>
 
@@ -726,317 +757,7 @@ export default function ConnectedChannelsPage() {
           </>
         )}
 
-        {/* Quick Connect Supported Channels Section */}
-        {canConnect && (
-          <div className="bg-slate-50 dark:bg-slate-900/60 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Add Another Social Messaging Account
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Connect multiple Facebook Pages, Instagram accounts, WhatsApp Business numbers, and Telegram bots independently.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              {(["whatsapp", "messenger", "instagram", "telegram"] as SocialChannelType[]).map((type) => {
-                const cfg = channelConfigMap[type];
-                const IconComp = cfg.icon;
-                return (
-                  <div
-                    key={type}
-                    className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-subtle flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className={`w-9 h-9 rounded-lg flex items-center justify-center mb-3 ${cfg.brandColor}`}>
-                        <IconComp className="w-5 h-5" />
-                      </div>
-                      <div className="text-xs font-bold text-slate-900 dark:text-white">{cfg.title}</div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
-                        {cfg.docsHint}
-                      </p>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleStartConnect(type)}
-                      className="w-full mt-4 text-xs font-semibold border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 dark:text-slate-200 flex items-center justify-center gap-1.5"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Connect Account</span>
-                    </Button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
-
-      {/* Connection Setup Wizard Modal */}
-      <Modal
-        isOpen={showWizard}
-        onClose={() => setShowWizard(false)}
-        title="Connect Social Messaging Account"
-        size="md"
-      >
-        <div className="space-y-5">
-          {/* Step Indicators */}
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                  wizardStep === 1 ? "bg-blue-600 text-white" : "bg-emerald-600 text-white"
-                }`}
-              >
-                1
-              </span>
-              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Platform</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-slate-400" />
-            <div className="flex items-center gap-2">
-              <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                  wizardStep === 2
-                    ? "bg-blue-600 text-white"
-                    : wizardStep > 2
-                    ? "bg-emerald-600 text-white"
-                    : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
-                }`}
-              >
-                2
-              </span>
-              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Account & Teams</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-slate-400" />
-            <div className="flex items-center gap-2">
-              <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                  wizardStep === 3
-                    ? "bg-blue-600 text-white"
-                    : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
-                }`}
-              >
-                3
-              </span>
-              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Verify</span>
-            </div>
-          </div>
-
-          {/* Wizard Step 1 */}
-          {wizardStep === 1 && (
-            <div className="space-y-3">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Choose the social platform for this new account connection:
-              </p>
-              <div className="grid grid-cols-2 gap-3">
-                {(["whatsapp", "messenger", "instagram", "telegram"] as SocialChannelType[]).map(
-                  (type) => {
-                    const cfg = channelConfigMap[type];
-                    const IconComp = cfg.icon;
-                    const isSelected = selectedChannelType === type;
-                    return (
-                      <button
-                        key={type}
-                        type="button"
-                        onClick={() => setSelectedChannelType(type)}
-                        className={`p-3.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                          isSelected
-                            ? "border-blue-600 dark:border-blue-500 bg-blue-50/80 dark:bg-blue-950/50 shadow-sm ring-1 ring-blue-600 dark:ring-blue-500"
-                            : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-800"
-                        }`}
-                      >
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center mb-2 ${cfg.brandColor}`}>
-                          <IconComp className="w-4 h-4" />
-                        </div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-white">{cfg.title}</div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                          Multi-account supported
-                        </div>
-                      </button>
-                    );
-                  }
-                )}
-              </div>
-              <div className="flex justify-end pt-3">
-                <Button onClick={() => setWizardStep(2)} className="gap-1.5">
-                  <span>Continue</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* Wizard Step 2: Account & Optional Immediate Team Assignment */}
-          {wizardStep === 2 && (
-            <div className="space-y-4">
-              <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-900/60 text-xs text-blue-800 dark:text-blue-300 flex items-start gap-2.5">
-                <Info className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                <div>
-                  Connecting <strong>{channelConfigMap[selectedChannelType].title}</strong>. You can connect multiple accounts of the same platform.
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Account Display Name
-                  </label>
-                  <Input
-                    value={accountName}
-                    onChange={(e) => setAccountName(e.target.value)}
-                    placeholder={channelConfigMap[selectedChannelType].placeholderName}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Username / Handle (Optional)
-                  </label>
-                  <Input
-                    value={accountUsername}
-                    onChange={(e) => setAccountUsername(e.target.value)}
-                    placeholder={channelConfigMap[selectedChannelType].placeholderUsername}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {channelConfigMap[selectedChannelType].labelId}
-                </label>
-                <Input
-                  value={accountIdentifier}
-                  onChange={(e) => setAccountIdentifier(e.target.value)}
-                  placeholder={channelConfigMap[selectedChannelType].placeholderId}
-                />
-              </div>
-
-              {teams.length > 0 && (
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      Assign Teams (Optional — can also configure later)
-                    </label>
-                    <select
-                      value={wizardRoutingStrategy}
-                      onChange={(e) => setWizardRoutingStrategy(e.target.value as RoutingStrategy)}
-                      className="text-[11px] px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200"
-                    >
-                      <option value="MANUAL">Manual Routing</option>
-                      <option value="ROUND_ROBIN">Round Robin</option>
-                      <option value="BALANCED">Balanced Workload</option>
-                    </select>
-                  </div>
-                  <div className="max-h-36 overflow-y-auto space-y-1.5 border border-slate-200 dark:border-slate-800 rounded-xl p-2">
-                    {teams.map((t) => {
-                      const checked = wizardTeamIds.includes(t.id);
-                      const isDefault = wizardDefaultTeamId === t.id;
-                      return (
-                        <div
-                          key={t.id}
-                          className="flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                        >
-                          <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-800 dark:text-slate-200">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleWizardTeam(t.id)}
-                              className="rounded border-slate-300"
-                            />
-                            <span>{t.name}</span>
-                          </label>
-                          {checked && (
-                            <button
-                              type="button"
-                              onClick={() => setWizardDefaultTeamId(isDefault ? null : t.id)}
-                              className={`text-[10px] px-2 py-0.5 rounded-full border ${
-                                isDefault
-                                  ? "bg-amber-50 text-amber-700 border-amber-300"
-                                  : "text-slate-500 border-slate-200"
-                              }`}
-                            >
-                              {isDefault ? "Default Route" : "Set Default"}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
-                <Button variant="outline" onClick={() => setWizardStep(1)}>
-                  Back
-                </Button>
-                <Button onClick={() => setWizardStep(3)} className="gap-1.5">
-                  <span>Review & Connect</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* Wizard Step 3: Verification */}
-          {wizardStep === 3 && (
-            <div className="space-y-4 py-2 text-center">
-              <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-900/60 flex items-center justify-center mx-auto shadow-sm">
-                <ShieldCheck className="w-8 h-8" />
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Ready to link {channelConfigMap[selectedChannelType].title}
-                </h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-1">
-                  This account will be registered with isolated credentials and team-based inbox permissions.
-                </p>
-              </div>
-
-              <div className="bg-slate-50 dark:bg-slate-800/90 rounded-xl p-3 text-left border border-slate-200 dark:border-slate-700 text-xs space-y-1.5 font-mono">
-                <div className="text-slate-500 dark:text-slate-400">
-                  Account:{" "}
-                  <span className="font-bold text-slate-900 dark:text-white">
-                    {accountName.trim() || channelConfigMap[selectedChannelType].placeholderName}
-                  </span>
-                </div>
-                <div className="text-slate-500 dark:text-slate-400">
-                  Identifier:{" "}
-                  <span className="font-bold text-slate-900 dark:text-white">
-                    {accountIdentifier.trim() || channelConfigMap[selectedChannelType].placeholderId}
-                  </span>
-                </div>
-                <div className="text-slate-500 dark:text-slate-400">
-                  Teams Assigned:{" "}
-                  <span className="font-bold text-slate-900 dark:text-white">
-                    {wizardTeamIds.length > 0 ? `${wizardTeamIds.length} team(s)` : "None (configure later)"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-slate-800">
-                <Button variant="outline" disabled={isVerifying} onClick={() => setWizardStep(2)}>
-                  Back
-                </Button>
-                <Button onClick={handleWizardSubmit} disabled={isVerifying} className="gap-2">
-                  {isVerifying ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Connecting...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Check className="w-4 h-4" />
-                      <span>Authorize & Connect</span>
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
-      </Modal>
 
       {/* Team Access Modal */}
       <ChannelTeamAccessModal

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { useAppStore } from "@/lib/store";
+import { apiClient } from "@/lib/api-client";
 import { useToast } from "@/components/ui/ToastContext";
 import { formatNumber } from "@/lib/utils";
 import { SocialChannelType } from "@/types";
@@ -36,6 +37,17 @@ export default function AdminChannelsPage() {
   const [channelFilter, setChannelFilter] = useState<SocialChannelType | "all">("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "healthy" | "degraded">("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [adminBots, setAdminBots] = useState<any[]>([]);
+
+  useEffect(() => {
+    apiClient
+      .listAdminTelegramBots()
+      .then((res: any) => {
+        const list = res?.data ?? res;
+        if (Array.isArray(list)) setAdminBots(list);
+      })
+      .catch(() => setAdminBots([]));
+  }, []);
 
   // Cross-tenant live channel connections from database
   const crossTenantChannels = useMemo(() => {
@@ -319,6 +331,84 @@ export default function AdminChannelsPage() {
               </tbody>
             </table>
           </div>
+        </div>
+
+        {/* Telegram Bot Multi-Bot Monitoring */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-subtle overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-[#0088cc] text-white flex items-center justify-center">
+                <TelegramIcon className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Telegram Bot Connections (Multi-Bot)
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Live Bot API webhook health across workspaces (tokens and secrets are never exposed).
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              {adminBots.length} bot{adminBots.length === 1 ? "" : "s"}
+            </span>
+          </div>
+
+          {adminBots.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+              No Telegram Bots connected across workspaces yet.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 uppercase text-[10px]">
+                  <tr>
+                    <th className="py-3 px-4">Workspace</th>
+                    <th className="py-3 px-4">Internal Name</th>
+                    <th className="py-3 px-4">Bot Username / ID</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Webhook</th>
+                    <th className="py-3 px-4">Pending</th>
+                    <th className="py-3 px-4">Last Activity</th>
+                    <th className="py-3 px-4">Connected</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {adminBots.map((bot) => (
+                    <tr key={bot.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                      <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
+                        {bot.workspaceName || "Workspace"}
+                      </td>
+                      <td className="py-3 px-4 text-slate-800 dark:text-slate-200">{bot.name}</td>
+                      <td className="py-3 px-4 font-mono text-slate-600 dark:text-slate-300">
+                        {bot.telegramBotUsername ? `@${bot.telegramBotUsername}` : bot.identifier}{" "}
+                        {bot.telegramBotId ? `(${bot.telegramBotId})` : ""}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            String(bot.status).toUpperCase() === "CONNECTED"
+                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                              : "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300"
+                          }`}
+                        >
+                          {bot.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{bot.webhookStatus}</td>
+                      <td className="py-3 px-4 font-mono">{bot.webhookPendingCount ?? 0}</td>
+                      <td className="py-3 px-4 text-slate-500">
+                        {bot.lastWebhookAt ? new Date(bot.lastWebhookAt).toLocaleString() : "No updates yet"}
+                      </td>
+                      <td className="py-3 px-4 text-slate-500">
+                        {bot.connectedAt ? new Date(bot.connectedAt).toLocaleDateString() : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </AdminLayout>

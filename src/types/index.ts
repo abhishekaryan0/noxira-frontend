@@ -295,6 +295,17 @@ export interface ConnectedChannel {
   defaultRoutingTeamId?: string | null;
   routingStrategy?: RoutingStrategy;
   assignedTeams?: ChannelAssignedTeam[];
+  connectionType?: string;
+  telegramUsername?: string | null;
+  telegramBotId?: string | null;
+  telegramBotUsername?: string | null;
+  botDisplayName?: string | null;
+  webhookUrl?: string | null;
+  lastWebhookAt?: string | null;
+  webhookPendingCount?: number;
+  webhookLastErrorDate?: string | null;
+  syncStatus?: string | null;
+  lastError?: string | null;
 }
 
 export interface ChatAttachment {
@@ -312,7 +323,9 @@ export interface ChatMessage {
   senderAvatar?: string;
   content: string;
   timestamp: string;
-  status?: "sent" | "delivered" | "read" | "failed";
+  status?: "queued" | "sending" | "sent" | "delivered" | "read" | "failed";
+  errorReason?: string;
+  clientMessageId?: string;
   channelType: SocialChannelType;
   isInternalNote?: boolean;
   attachments?: ChatAttachment[];
