@@ -6,6 +6,7 @@ import { useAppStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/components/ui/ToastContext";
 import { billingApi } from "@/lib/billing-api";
+import { runRazorpayCheckout } from "@/lib/razorpay-checkout";
 import { formatINR } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -96,19 +97,31 @@ export default function WalletPage() {
     }
     setRecharging(true);
     try {
-      const res = await billingApi.initiateWalletRecharge(amount);
-      if (!res.success) {
+      const res = await billingApi.createPaymentOrder({
+        purpose: "WALLET_RECHARGE",
+        amount,
+      });
+      if (!res.success || !res.data) {
         toast({ title: "Recharge Error", message: res.error || "Failed to initiate recharge.", type: "error" });
         return;
       }
-      toast({
-        title: "Recharge Order Created",
-        message: `Invoice ${res.data?.invoice?.invoiceNumber} created. Complete payment via the gateway to credit your wallet.`,
-        type: "success",
+      const outcome = await runRazorpayCheckout(res.data, {
+        description: `Messaging Wallet Recharge (${formatINR(amount, false)})`,
       });
-      setShowRecharge(false);
-      await loadWallet();
-      void refreshFromDatabase();
+      if (outcome.status === "verified") {
+        toast({
+          title: "Wallet Recharged",
+          message: `${formatINR(amount, false)} credited to your Messaging Wallet.`,
+          type: "success",
+        });
+        setShowRecharge(false);
+        await loadWallet();
+        void refreshFromDatabase();
+      } else if (outcome.status === "dismissed") {
+        toast({ title: "Checkout Closed", message: "Wallet recharge was cancelled.", type: "info" });
+      } else {
+        toast({ title: "Payment Failed", message: outcome.error || "Wallet recharge could not be verified.", type: "error" });
+      }
     } finally {
       setRecharging(false);
     }

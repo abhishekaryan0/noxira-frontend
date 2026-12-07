@@ -90,12 +90,38 @@ export const billingApi = {
       body: JSON.stringify(payload),
     }),
   verifyPayment: (payload: {
-    paymentId: string;
+    paymentId?: string;
     gatewayOrderId: string;
     gatewayPaymentId: string;
     gatewaySignature: string;
   }) =>
     apiRequest<any>("/subscription/verify-payment", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  createPaymentOrder: (payload: {
+    purpose: "SUBSCRIPTION" | "PLAN_UPGRADE" | "ADDON_PURCHASE" | "WALLET_RECHARGE" | "INVOICE_PAYMENT";
+    planKey?: string;
+    targetPlanKey?: string;
+    billingInterval?: "MONTHLY" | "ANNUAL";
+    startTrial?: boolean;
+    addOnKey?: string;
+    quantity?: number;
+    amount?: number;
+    invoiceId?: string;
+    idempotencyKey?: string;
+  }) =>
+    apiRequest<any>("/payments/create-order", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  verifyRazorpayPayment: (payload: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+    paymentId?: string;
+  }) =>
+    apiRequest<any>("/payments/verify", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -260,6 +286,15 @@ export const billingApi = {
     }),
   adminGetPaymentsAndInvoices: (status?: string) =>
     apiRequest<any>(`/admin/billing/payments-invoices${status ? `?status=${encodeURIComponent(status)}` : ""}`),
+  adminReconcilePayment: (paymentId: string) =>
+    apiRequest<any>(`/admin/billing/payments/${paymentId}/reconcile`, {
+      method: "POST",
+    }),
+  adminRefundPayment: (paymentId: string, payload?: { amount?: number; reason?: string }) =>
+    apiRequest<any>(`/admin/billing/payments/${paymentId}/refund`, {
+      method: "POST",
+      body: JSON.stringify(payload || {}),
+    }),
   adminGetAuditLogs: (action?: string, customerId?: string) => {
     const qs = new URLSearchParams();
     if (action) qs.set("action", action);

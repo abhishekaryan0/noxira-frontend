@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Tabs } from "@/components/ui/Tabs";
 import { billingApi, type AddOnDto, type PlanDto } from "@/lib/billing-api";
+import { runRazorpayCheckout } from "@/lib/razorpay-checkout";
+import { useEntitlements } from "@/lib/entitlement-context";
 import { SubscriptionStatusBadge } from "@/components/billing/SubscriptionStatusBadge";
 import { UsageProgress } from "@/components/billing/UsageProgress";
 import { PlanComparison } from "@/components/billing/PlanComparison";
@@ -33,6 +35,7 @@ import {
 export default function SubscriptionPage() {
   const { invoices, activeCustomerId, refreshFromDatabase } = useAppStore();
   const { user, isAuthLoading: authLoading } = useAuth();
+  const { refreshEntitlements } = useEntitlements();
   const { toast } = useToast();
   const requestIdRef = useRef(0);
 
@@ -119,45 +122,62 @@ export default function SubscriptionPage() {
     try {
       const currentSub = overview?.subscription;
       if (!currentSub) {
-        const res = await billingApi.initiateSubscription({
+        const res = await billingApi.createPaymentOrder({
+          purpose: "SUBSCRIPTION",
           planKey: plan.key,
           billingInterval,
           startTrial: plan.trialDays > 0,
         });
-        if (!res.success) {
+        if (!res.success || !res.data) {
           toast({ title: "Subscription Error", message: res.error || "Failed to initiate subscription", type: "error" });
           return;
         }
-        toast({
-          title: res.data?.requiresPayment ? "Payment Required" : "Trial Activated",
-          message: res.data?.requiresPayment
-            ? "Invoice generated. Complete payment via the configured gateway to activate."
-            : `${plan.name} trial is now active.`,
-          type: "success",
+        if (!res.data.requiresPayment) {
+          toast({ title: "Trial Activated", message: `${plan.name} trial is now active.`, type: "success" });
+          await Promise.all([loadData(), refreshEntitlements(), refreshFromDatabase()]);
+          return;
+        }
+        const outcome = await runRazorpayCheckout(res.data, {
+          description: `${plan.name} (${billingInterval}) Subscription`,
         });
-        await loadData();
+        if (outcome.status === "verified") {
+          toast({ title: "Subscription Activated", message: `${plan.name} plan is now active.`, type: "success" });
+          await Promise.all([loadData(), refreshEntitlements(), refreshFromDatabase()]);
+        } else if (outcome.status === "dismissed") {
+          toast({ title: "Checkout Closed", message: "Payment was not completed. Your plan remains unchanged.", type: "info" });
+        } else {
+          toast({ title: "Payment Failed", message: outcome.error || "Payment could not be verified.", type: "error" });
+        }
         return;
       }
 
       const currentOrder = plans.find((p) => p.key === currentSub.plan?.key)?.displayOrder ?? 0;
       if (plan.displayOrder >= currentOrder) {
-        const res = await billingApi.upgradeSubscription({
+        const res = await billingApi.createPaymentOrder({
+          purpose: "PLAN_UPGRADE",
           targetPlanKey: plan.key,
           billingInterval,
-          immediate: true,
         });
-        if (!res.success) {
-          toast({ title: "Upgrade Failed", message: res.error || "Unable to upgrade plan", type: "error" });
+        if (!res.success || !res.data) {
+          toast({ title: "Upgrade Failed", message: res.error || "Unable to initiate upgrade", type: "error" });
           return;
         }
-        toast({
-          title: res.data?.requiresPayment ? "Upgrade Invoice Created" : "Plan Upgraded",
-          message: res.data?.requiresPayment
-            ? `Prorated invoice ${res.data.invoice?.invoiceNumber} created. Complete payment to apply new limits.`
-            : `Upgraded to ${plan.name}.`,
-          type: "success",
+        if (!res.data.requiresPayment) {
+          toast({ title: "Plan Upgraded", message: `Upgraded to ${plan.name}.`, type: "success" });
+          await Promise.all([loadData(), refreshEntitlements(), refreshFromDatabase()]);
+          return;
+        }
+        const outcome = await runRazorpayCheckout(res.data, {
+          description: `Upgrade to ${plan.name} (${billingInterval})`,
         });
-        await loadData();
+        if (outcome.status === "verified") {
+          toast({ title: "Plan Upgraded", message: `Successfully upgraded to ${plan.name}.`, type: "success" });
+          await Promise.all([loadData(), refreshEntitlements(), refreshFromDatabase()]);
+        } else if (outcome.status === "dismissed") {
+          toast({ title: "Upgrade Cancelled", message: "Checkout closed. Your current plan has been preserved.", type: "info" });
+        } else {
+          toast({ title: "Payment Failed", message: outcome.error || "Upgrade payment could not be verified.", type: "error" });
+        }
       } else {
         const res = await billingApi.downgradeSubscription({
           targetPlanKey: plan.key,
@@ -221,16 +241,25 @@ export default function SubscriptionPage() {
   };
 
   const handlePurchaseAddOn = async (addOnKey: string, quantity: number) => {
-    const res = await billingApi.purchaseAddOn({ addOnKey, quantity });
-    if (res.success) {
-      toast({
-        title: "Add-on Invoice Created",
-        message: `Invoice ${res.data?.invoice?.invoiceNumber} created. Complete payment to activate add-on.`,
-        type: "success",
-      });
-      await loadData();
+    const res = await billingApi.createPaymentOrder({
+      purpose: "ADDON_PURCHASE",
+      addOnKey,
+      quantity,
+    });
+    if (!res.success || !res.data) {
+      toast({ title: "Add-on Error", message: res.error || "Unable to initiate add-on purchase", type: "error" });
+      return;
+    }
+    const outcome = await runRazorpayCheckout(res.data, {
+      description: `Add-on: ${addOnKey} x${quantity}`,
+    });
+    if (outcome.status === "verified") {
+      toast({ title: "Add-on Activated", message: "Your add-on has been activated and entitlements updated.", type: "success" });
+      await Promise.all([loadData(), refreshEntitlements(), refreshFromDatabase()]);
+    } else if (outcome.status === "dismissed") {
+      toast({ title: "Checkout Closed", message: "Add-on payment was cancelled.", type: "info" });
     } else {
-      toast({ title: "Add-on Error", message: res.error || "Unable to purchase add-on", type: "error" });
+      toast({ title: "Payment Failed", message: outcome.error || "Add-on payment verification failed.", type: "error" });
     }
   };
 

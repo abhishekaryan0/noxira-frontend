@@ -5,13 +5,18 @@ import { AdminLayout } from "@/components/admin/AdminLayout";
 import { billingApi } from "@/lib/billing-api";
 import { formatINR, formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { Tabs } from "@/components/ui/Tabs";
+import { useToast } from "@/components/ui/ToastContext";
 import { TableSkeleton, ErrorRetryState } from "@/components/shared/Skeletons";
-import { RefreshCw, Download } from "lucide-react";
+import { RefreshCw, Download, Search, RotateCcw, CheckCircle2 } from "lucide-react";
 
 export default function AdminPaymentsInvoicesPage() {
+  const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("payments");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null);
   const [data, setData] = useState<{ payments: any[]; invoices: any[]; webhooks: any[] }>({
     payments: [],
     invoices: [],
@@ -77,7 +82,16 @@ export default function AdminPaymentsInvoicesPage() {
           <ErrorRetryState message={loadError} onRetry={loadData} />
         ) : activeTab === "payments" && (
           <div className="space-y-3">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[220px] max-w-sm">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search workspace, invoice, order or payment ID..."
+                  className="pl-8 text-xs"
+                />
+              </div>
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
@@ -88,6 +102,7 @@ export default function AdminPaymentsInvoicesPage() {
                 <option value="PENDING">Pending</option>
                 <option value="FAILED">Failed</option>
                 <option value="REFUNDED">Refunded</option>
+                <option value="PARTIALLY_REFUNDED">Partially Refunded</option>
               </select>
             </div>
             <div className="bg-white dark:bg-[#161d2e] rounded-xl border border-slate-200 dark:border-[#1e2d45] overflow-hidden">
@@ -96,28 +111,117 @@ export default function AdminPaymentsInvoicesPage() {
                   <thead className="bg-slate-50 dark:bg-[#0b1120] border-b border-slate-200 dark:border-[#1e2d45]">
                     <tr>
                       <th className="py-3 px-4 font-semibold">Workspace</th>
-                      <th className="py-3 px-4 font-semibold">Invoice #</th>
+                      <th className="py-3 px-4 font-semibold">Purpose / Invoice</th>
                       <th className="py-3 px-4 font-semibold">Gateway</th>
                       <th className="py-3 px-4 font-semibold">Amount</th>
                       <th className="py-3 px-4 font-semibold">Status</th>
-                      <th className="py-3 px-4 font-semibold">Gateway Ref</th>
+                      <th className="py-3 px-4 font-semibold">Razorpay Order / Payment</th>
                       <th className="py-3 px-4 font-semibold">Date</th>
+                      <th className="py-3 px-4 font-semibold text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-[#1e2d45]">
-                    {data.payments.map((p) => (
+                    {data.payments
+                      .filter((p) => {
+                        if (!searchQuery.trim()) return true;
+                        const q = searchQuery.toLowerCase();
+                        return (
+                          (p.customer?.businessName || "").toLowerCase().includes(q) ||
+                          (p.invoice?.invoiceNumber || "").toLowerCase().includes(q) ||
+                          (p.gatewayOrderId || "").toLowerCase().includes(q) ||
+                          (p.gatewayPaymentId || "").toLowerCase().includes(q) ||
+                          (p.metadata?.purpose || "").toLowerCase().includes(q)
+                        );
+                      })
+                      .map((p) => (
                       <tr key={p.id}>
-                        <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">{p.customer?.businessName || "-"}</td>
-                        <td className="py-3 px-4 font-mono text-[11px]">{p.invoice?.invoiceNumber || "-"}</td>
+                        <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
+                          {p.customer?.businessName || "-"}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-[11px] text-slate-700 dark:text-slate-300">
+                            {p.metadata?.purpose || "BILLING"}
+                          </div>
+                          <div className="font-mono text-[10px] text-slate-500">
+                            {p.invoice?.invoiceNumber || "-"}
+                          </div>
+                        </td>
                         <td className="py-3 px-4 uppercase">{p.gatewayProvider}</td>
-                        <td className="py-3 px-4 font-bold">{formatINR(Number(p.amount), true)}</td>
+                        <td className="py-3 px-4">
+                          <div className="font-bold">{formatINR(Number(p.amount), true)}</div>
+                          {Number(p.refundedAmount || 0) > 0 && (
+                            <div className="text-[10px] text-rose-600">
+                              Refunded: {formatINR(Number(p.refundedAmount), true)}
+                            </div>
+                          )}
+                        </td>
                         <td className="py-3 px-4 font-semibold">{p.status}</td>
-                        <td className="py-3 px-4 font-mono text-[11px] text-slate-500">{p.gatewayPaymentId || p.gatewayOrderId || "-"}</td>
+                        <td className="py-3 px-4 font-mono text-[10px] text-slate-500">
+                          <div>{p.gatewayOrderId || "-"}</div>
+                          <div>{p.gatewayPaymentId || "-"}</div>
+                        </td>
                         <td className="py-3 px-4 text-slate-500">{formatDate(p.createdAt)}</td>
+                        <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                          {(p.status === "PENDING" || p.status === "FAILED") && p.gatewayOrderId && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busyPaymentId === p.id}
+                              onClick={async () => {
+                                setBusyPaymentId(p.id);
+                                try {
+                                  const res = await billingApi.adminReconcilePayment(p.id);
+                                  if (!res.success) {
+                                    toast({ title: "Reconcile Failed", message: res.error || "Unable to reconcile", type: "error" });
+                                  } else {
+                                    toast({
+                                      title: res.data?.reconciled ? "Payment Reconciled" : "Checked Gateway",
+                                      message: res.data?.reconciled
+                                        ? "Captured payment verified and applied to workspace."
+                                        : `Gateway status: ${res.data?.status || "Pending"}`,
+                                      type: res.data?.reconciled ? "success" : "info",
+                                    });
+                                    await loadData();
+                                  }
+                                } finally {
+                                  setBusyPaymentId(null);
+                                }
+                              }}
+                              className="h-7 px-2 text-[11px] gap-1"
+                            >
+                              <CheckCircle2 className="w-3 h-3" /> Reconcile
+                            </Button>
+                          )}
+                          {(p.status === "CAPTURED" || p.status === "PARTIALLY_REFUNDED") && p.gatewayPaymentId && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busyPaymentId === p.id}
+                              onClick={async () => {
+                                if (!confirm(`Issue full remaining refund for ${formatINR(Number(p.amount) - Number(p.refundedAmount || 0), true)}?`)) return;
+                                setBusyPaymentId(p.id);
+                                try {
+                                  const res = await billingApi.adminRefundPayment(p.id, { reason: "Admin initiated refund" });
+                                  if (!res.success) {
+                                    toast({ title: "Refund Failed", message: res.error || "Unable to refund", type: "error" });
+                                  } else {
+                                    toast({ title: "Refund Processed", message: `Refund ID: ${res.data?.refund?.refundId}`, type: "success" });
+                                    await loadData();
+                                  }
+                                } finally {
+                                  setBusyPaymentId(null);
+                                }
+                              }}
+                              className="h-7 px-2 text-[11px] text-rose-600 border-rose-200 hover:bg-rose-50 gap-1"
+                            >
+                              <RotateCcw className="w-3 h-3" /> Refund
+                            </Button>
+                          )}
+                        </td>
                       </tr>
                     ))}
                     {data.payments.length === 0 && (
-                      <tr><td colSpan={7} className="py-8 text-center text-slate-500">No payments recorded.</td></tr>
+                      <tr><td colSpan={8} className="py-8 text-center text-slate-500">No payments recorded.</td></tr>
                     )}
                   </tbody>
                 </table>

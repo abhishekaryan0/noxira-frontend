@@ -9,12 +9,17 @@ import { DataTable, Column, ActiveFilterChip } from "@/components/shared/DataTab
 import { SelectFilter } from "@/components/shared/FilterControls";
 import { Button } from "@/components/ui/Button";
 import { InvoiceModal } from "@/components/client/InvoiceModal";
+import { billingApi } from "@/lib/billing-api";
+import { runRazorpayCheckout } from "@/lib/razorpay-checkout";
+import { useToast } from "@/components/ui/ToastContext";
 import { Invoice } from "@/types";
-import { Eye, ShieldCheck } from "lucide-react";
+import { Eye, ShieldCheck, CreditCard } from "lucide-react";
 
 export default function InvoicesPage() {
-  const { activeCustomer } = useAppStore();
+  const { activeCustomer, refreshFromDatabase } = useAppStore();
+  const { toast } = useToast();
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+  const [payingInvoiceId, setPayingInvoiceId] = useState<string | null>(null);
 
   const invoicesTable = useServerTable<Invoice>({
     endpoint: "/invoices",
@@ -100,25 +105,92 @@ export default function InvoicesPage() {
       accessorKey: "paymentStatus",
       sortable: true,
       sortKey: "paymentStatus",
-      cell: (row) => (
-        <span className="inline-flex items-center gap-1 font-semibold text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-          ● {row.paymentStatus || "Paid"}
-        </span>
-      ),
+      cell: (row) => {
+        const isPaid = String(row.paymentStatus || "").toLowerCase() === "paid";
+        return (
+          <span
+            className={`inline-flex items-center gap-1 font-semibold text-xs px-2.5 py-0.5 rounded-full border capitalize ${
+              isPaid
+                ? "text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800"
+                : "text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800"
+            }`}
+          >
+            ● {row.paymentStatus || "pending"}
+          </span>
+        );
+      },
     },
     {
       header: "Actions",
-      cell: (row) => (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setSelectedInvoice(row)}
-          className="h-7 px-2.5 text-xs gap-1"
-        >
-          <Eye className="w-3.5 h-3.5" />
-          <span>View Invoice</span>
-        </Button>
-      ),
+      cell: (row) => {
+        const isPaid = String(row.paymentStatus || "").toLowerCase() === "paid";
+        return (
+          <div className="flex items-center gap-1.5">
+            {!isPaid && (
+              <Button
+                size="sm"
+                disabled={payingInvoiceId === row.id}
+                onClick={async () => {
+                  setPayingInvoiceId(row.id);
+                  try {
+                    const res = await billingApi.createPaymentOrder({
+                      purpose: "INVOICE_PAYMENT",
+                      invoiceId: row.id,
+                    });
+                    if (!res.success || !res.data) {
+                      toast({
+                        title: "Payment Error",
+                        message: res.error || "Unable to initiate invoice payment.",
+                        type: "error",
+                      });
+                      return;
+                    }
+                    const outcome = await runRazorpayCheckout(res.data, {
+                      description: `Invoice ${row.invoiceNumber}`,
+                    });
+                    if (outcome.status === "verified") {
+                      toast({
+                        title: "Invoice Paid",
+                        message: `Payment verified for invoice ${row.invoiceNumber}.`,
+                        type: "success",
+                      });
+                      invoicesTable.refetch();
+                      void refreshFromDatabase();
+                    } else if (outcome.status === "dismissed") {
+                      toast({
+                        title: "Checkout Closed",
+                        message: "Invoice payment was not completed.",
+                        type: "info",
+                      });
+                    } else {
+                      toast({
+                        title: "Payment Failed",
+                        message: outcome.error || "Could not verify invoice payment.",
+                        type: "error",
+                      });
+                    }
+                  } finally {
+                    setPayingInvoiceId(null);
+                  }
+                }}
+                className="h-7 px-2.5 text-xs gap-1"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                <span>{payingInvoiceId === row.id ? "Opening..." : "Pay Now"}</span>
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSelectedInvoice(row)}
+              className="h-7 px-2.5 text-xs gap-1"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>View</span>
+            </Button>
+          </div>
+        );
+      },
     },
   ];
 

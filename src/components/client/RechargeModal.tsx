@@ -5,6 +5,8 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useAppStore } from "@/lib/store";
+import { billingApi } from "@/lib/billing-api";
+import { runRazorpayCheckout } from "@/lib/razorpay-checkout";
 import { useToast } from "@/components/ui/ToastContext";
 import { formatINR } from "@/lib/utils";
 import { QrCode, CreditCard, Building2, Smartphone, ShieldCheck, Check } from "lucide-react";
@@ -16,7 +18,7 @@ interface RechargeModalProps {
 }
 
 export function RechargeModal({ isOpen, onClose, onSuccess }: RechargeModalProps) {
-  const { rechargeWallet } = useAppStore();
+  const { refreshFromDatabase } = useAppStore();
   const { toast } = useToast();
 
   const presets = [499, 999, 1999, 4999];
@@ -31,7 +33,7 @@ export function RechargeModal({ isOpen, onClose, onSuccess }: RechargeModalProps
   const gstAmount = Number((amountToCharge * 0.18).toFixed(2));
   const totalPayable = Number((amountToCharge + gstAmount).toFixed(2));
 
-  const handlePay = () => {
+  const handlePay = async () => {
     if (amountToCharge < 100) {
       toast({
         title: "Minimum Recharge",
@@ -42,19 +44,48 @@ export function RechargeModal({ isOpen, onClose, onSuccess }: RechargeModalProps
     }
 
     setIsProcessing(true);
-    setTimeout(() => {
-      const result = rechargeWallet(totalPayable, method);
-      setIsProcessing(false);
-      onClose();
-      toast({
-        title: "Recharge Successful! 🎉",
-        message: `${formatINR(totalPayable)} added to your wallet. New balance: ${formatINR(
-          result.newBalance
-        )}`,
-        type: "success",
+    try {
+      const res = await billingApi.createPaymentOrder({
+        purpose: "WALLET_RECHARGE",
+        amount: amountToCharge,
       });
-      if (onSuccess) onSuccess();
-    }, 1200);
+      if (!res.success || !res.data) {
+        toast({
+          title: "Order Creation Failed",
+          message: res.error || "Unable to initiate wallet recharge.",
+          type: "error",
+        });
+        return;
+      }
+
+      const outcome = await runRazorpayCheckout(res.data, {
+        description: `Messaging Wallet Recharge (${formatINR(amountToCharge)})`,
+      });
+      if (outcome.status === "verified") {
+        await refreshFromDatabase();
+        onClose();
+        toast({
+          title: "Wallet Recharged",
+          message: `${formatINR(amountToCharge)} credited to your Messaging Wallet.`,
+          type: "success",
+        });
+        if (onSuccess) onSuccess();
+      } else if (outcome.status === "dismissed") {
+        toast({
+          title: "Checkout Closed",
+          message: "Payment was not completed.",
+          type: "info",
+        });
+      } else {
+        toast({
+          title: "Payment Failed",
+          message: outcome.error || "Wallet recharge could not be verified.",
+          type: "error",
+        });
+      }
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   return (
