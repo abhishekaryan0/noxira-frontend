@@ -161,19 +161,23 @@ export default function AdminCustomersPage() {
         accountStatus: "active",
       });
 
+      if (!res.success || !res.customer?.id || !res.credentials?.verifiedReady) {
+        return;
+      }
+
       setShowAddModal(false);
       setTimeout(() => customersTable.refetch(), 300);
 
-      // Pop up the credentials card so admin can immediately copy or share it
+      // Pop up the credentials card only after backend DB & auth readiness verification
       setCreatedCredentials({
         businessName: newCust.businessName.trim(),
         ownerName: newCust.ownerName.trim(),
-        email: newCust.email.trim().toLowerCase(),
-        password: res.credentials?.password || passwordToUse,
-        mobile: newCust.mobile.trim(),
-        loginUrl: "/login",
-        id: res.customer?.id || `cust-${Date.now().toString().slice(-4)}`,
-        walletBalance: parseFloat(newCust.initialWallet) || 0,
+        email: res.credentials.email,
+        password: res.credentials.password,
+        mobile: res.credentials.mobile,
+        loginUrl: res.credentials.loginUrl || "/login",
+        id: res.customer.id,
+        walletBalance: res.customer.walletBalance,
       });
 
       setNewCust({
@@ -199,18 +203,18 @@ export default function AdminCustomersPage() {
   const handleCopyCredentials = () => {
     if (!createdCredentials) return;
     const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
-    const text = `🎉 Welcome to SMS & WhatsApp Marketing Platform!
+    const text = `🎉 Welcome to Noxira!
 
-Your business account has been provisioned:
+Your business workspace has been provisioned:
 🏢 Business: ${createdCredentials.businessName}
 👤 Account Owner: ${createdCredentials.ownerName}
 🌐 Client Portal: ${origin}/login
 📧 Login Email: ${createdCredentials.email}
-📱 Mobile: +91 ${createdCredentials.mobile}
-🔑 Password: ${createdCredentials.password}
-💰 Welcome Prepaid Balance: ₹${createdCredentials.walletBalance.toFixed(2)}
+📱 Login Mobile: ${formatIndianMobile(createdCredentials.mobile)}
+🔑 Temporary Password: ${createdCredentials.password}
+💰 Initial Wallet Balance: ₹${createdCredentials.walletBalance.toFixed(2)}
 
-Please login and configure your TRAI DLT Sender Headers and WhatsApp templates.`;
+Please sign in and connect your messaging channels.`;
 
     navigator.clipboard.writeText(text);
     setHasCopiedCreds(true);
@@ -811,7 +815,9 @@ Please login and configure your TRAI DLT Sender Headers and WhatsApp templates.`
 
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400">Login Mobile:</span>
-                  <span className="text-slate-200 select-all font-semibold">+91 {createdCredentials.mobile}</span>
+                  <span className="text-slate-200 select-all font-semibold">
+                    {formatIndianMobile(createdCredentials.mobile)}
+                  </span>
                 </div>
 
                 <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">

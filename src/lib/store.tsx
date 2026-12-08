@@ -149,7 +149,13 @@ interface AppContextType {
   }) => Promise<{
     success: boolean;
     customer: Customer;
-    credentials?: { email: string; password: string; loginUrl: string; mobile: string };
+    credentials?: {
+      email: string;
+      password: string;
+      loginUrl: string;
+      mobile: string;
+      verifiedReady?: boolean;
+    };
     error?: string;
   }>;
   addContact: (contact: Omit<Contact, "id" | "dateAdded">) => void;
@@ -403,8 +409,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       registrationDate: new Date().toISOString().split("T")[0],
     };
 
-    setCustomers((prev) => [tempCustomer, ...prev]);
-
     try {
       const res = await backendFetch("/customers", {
         method: "POST",
@@ -412,52 +416,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         body: JSON.stringify(customerData),
       });
       const data = await res.json();
-      if (data.success && data.data) {
+      const payload = data?.data;
+      const provisionedCustomer = payload?.customer;
+      const provisionedCreds = payload?.credentials;
+
+      if (res.ok && data?.success && provisionedCustomer?.id && provisionedCreds?.verifiedReady) {
         const persistedCustomer: Customer = {
           ...tempCustomer,
-          id: data.data.id,
-          dltEntityId: data.data.dltEntityId,
-          walletBalance: data.data.walletBalance,
+          id: provisionedCustomer.id,
+          email: provisionedCustomer.email || tempCustomer.email,
+          mobile: provisionedCustomer.mobile || tempCustomer.mobile,
+          dltEntityId: provisionedCustomer.dltEntityId || tempCustomer.dltEntityId,
+          walletBalance: Number(provisionedCustomer.walletBalance ?? tempCustomer.walletBalance ?? 0),
         };
-        setCustomers((prev) => prev.map((c) => (c.id === newId ? persistedCustomer : c)));
+        setCustomers((prev) => [persistedCustomer, ...prev]);
         toast({
           title: "Customer Provisioned",
-          message: `${customerData.businessName} saved to database with login credentials.`,
+          message: `${customerData.businessName} created and verified ready for login.`,
           type: "success",
         });
         return {
           success: true,
           customer: persistedCustomer,
-          credentials: data.credentials,
-        };
-      } else {
-        toast({
-          title: "Notice",
-          message: data.error || "Customer saved locally",
-          type: "info",
-        });
-        return {
-          success: true,
-          customer: tempCustomer,
           credentials: {
-            email: customerData.email,
-            password: customerData.password || "Client@123",
-            loginUrl: "/login",
-            mobile: customerData.mobile,
+            email: provisionedCreds.email,
+            password: provisionedCreds.password,
+            mobile: provisionedCreds.mobile || persistedCustomer.mobile,
+            loginUrl: provisionedCreds.loginUrl || "/login",
+            verifiedReady: Boolean(provisionedCreds.verifiedReady),
           },
         };
       }
-    } catch (err: any) {
-      console.error("API /api/customers error:", err);
+
+      const errMsg = data?.error || data?.message || "Failed to provision customer in database";
+      toast({
+        title: "Provisioning Failed",
+        message: errMsg,
+        type: "error",
+      });
       return {
-        success: true,
+        success: false,
         customer: tempCustomer,
-        credentials: {
-          email: customerData.email,
-          password: customerData.password || "Client@123",
-          loginUrl: "/login",
-          mobile: customerData.mobile,
-        },
+        error: errMsg,
+      };
+    } catch (err: any) {
+      const errMsg = err?.message || "Unable to reach provisioning server";
+      toast({
+        title: "Provisioning Failed",
+        message: errMsg,
+        type: "error",
+      });
+      return {
+        success: false,
+        customer: tempCustomer,
+        error: errMsg,
       };
     }
   };
