@@ -58,6 +58,8 @@ export default function CustomerDetailsPage() {
   const [loading, setLoading] = useState(true);
 
   const [showPlanModal, setShowPlanModal] = useState(false);
+  const [planLoading, setPlanLoading] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
   const [planForm, setPlanForm] = useState({
     planKey: "professional",
     billingInterval: "MONTHLY",
@@ -66,6 +68,8 @@ export default function CustomerDetailsPage() {
   });
 
   const [showTrialModal, setShowTrialModal] = useState(false);
+  const [trialLoading, setTrialLoading] = useState(false);
+  const [trialError, setTrialError] = useState<string | null>(null);
   const [trialForm, setTrialForm] = useState({ extraDays: 7, reason: "" });
 
   const [showSubStatusDialog, setShowSubStatusDialog] = useState(false);
@@ -77,6 +81,8 @@ export default function CustomerDetailsPage() {
   const [accountActionError, setAccountActionError] = useState<string | null>(null);
 
   const [showOverrideModal, setShowOverrideModal] = useState(false);
+  const [overrideLoading, setOverrideLoading] = useState(false);
+  const [overrideError, setOverrideError] = useState<string | null>(null);
   const [overrideForm, setOverrideForm] = useState({
     key: "seats.max",
     overrideType: "LIMIT" as "LIMIT" | "FEATURE",
@@ -107,49 +113,76 @@ export default function CustomerDetailsPage() {
 
   const handleAssignPlan = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await billingApi.adminAssignCustomerPlan(customerId, planForm);
-    if (res.success) {
-      toast({ title: "Plan Updated", message: "Customer subscription updated.", type: "success" });
-      setShowPlanModal(false);
-      await loadDetail();
-    } else {
-      toast({ title: "Error", message: res.error || "Failed to update plan", type: "error" });
+    if (planLoading) return;
+    setPlanLoading(true);
+    setPlanError(null);
+    try {
+      const res = await billingApi.adminAssignCustomerPlan(customerId, planForm);
+      if (res.success) {
+        toast({ title: "Plan Updated", message: "Customer subscription updated.", type: "success" });
+        setShowPlanModal(false);
+        await loadDetail();
+      } else {
+        const errMsg = res.error || "Failed to update plan";
+        setPlanError(errMsg);
+        toast({ title: "Error", message: errMsg, type: "error" });
+      }
+    } finally {
+      setPlanLoading(false);
     }
   };
 
   const handleExtendTrial = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await billingApi.adminExtendTrial(
-      customerId,
-      Number(trialForm.extraDays),
-      trialForm.reason,
-    );
-    if (res.success) {
-      toast({
-        title: "Trial Extended",
-        message: `Extended by ${trialForm.extraDays} days.`,
-        type: "success",
-      });
-      setShowTrialModal(false);
-      await loadDetail();
-    } else {
-      toast({ title: "Error", message: res.error || "Failed to extend trial", type: "error" });
+    if (trialLoading) return;
+    setTrialLoading(true);
+    setTrialError(null);
+    try {
+      const res = await billingApi.adminExtendTrial(
+        customerId,
+        Number(trialForm.extraDays),
+        trialForm.reason,
+      );
+      if (res.success) {
+        toast({
+          title: "Trial Extended",
+          message: `Extended by ${trialForm.extraDays} days.`,
+          type: "success",
+        });
+        setShowTrialModal(false);
+        await loadDetail();
+      } else {
+        const errMsg = res.error || "Failed to extend trial";
+        setTrialError(errMsg);
+        toast({ title: "Error", message: errMsg, type: "error" });
+      }
+    } finally {
+      setTrialLoading(false);
     }
   };
 
   const handleSetOverride = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await billingApi.adminSetCustomerOverride(customerId, overrideForm);
-    if (res.success) {
-      toast({
-        title: "Override Applied",
-        message: `Saved override for ${overrideForm.key}.`,
-        type: "success",
-      });
-      setShowOverrideModal(false);
-      await loadDetail();
-    } else {
-      toast({ title: "Error", message: res.error || "Failed to save override", type: "error" });
+    if (overrideLoading) return;
+    setOverrideLoading(true);
+    setOverrideError(null);
+    try {
+      const res = await billingApi.adminSetCustomerOverride(customerId, overrideForm);
+      if (res.success) {
+        toast({
+          title: "Override Applied",
+          message: `Saved override for ${overrideForm.key}.`,
+          type: "success",
+        });
+        setShowOverrideModal(false);
+        await loadDetail();
+      } else {
+        const errMsg = res.error || "Failed to save override";
+        setOverrideError(errMsg);
+        toast({ title: "Error", message: errMsg, type: "error" });
+      }
+    } finally {
+      setOverrideLoading(false);
     }
   };
 
@@ -297,14 +330,37 @@ export default function CustomerDetailsPage() {
 
             {/* Action Toolbar */}
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <Button size="sm" variant="outline" onClick={() => setShowPlanModal(true)}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setPlanError(null);
+                  setShowPlanModal(true);
+                }}
+              >
                 Change Plan
               </Button>
-              <Button size="sm" variant="outline" onClick={() => setShowTrialModal(true)} className="gap-1">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setTrialError(null);
+                  setShowTrialModal(true);
+                }}
+                className="gap-1"
+              >
                 <Clock className="w-3.5 h-3.5" />
                 Extend Trial
               </Button>
-              <Button size="sm" variant="outline" onClick={() => setShowOverrideModal(true)} className="gap-1">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setOverrideError(null);
+                  setShowOverrideModal(true);
+                }}
+                className="gap-1"
+              >
                 <ShieldAlert className="w-3.5 h-3.5" />
                 Override
               </Button>
@@ -793,50 +849,391 @@ export default function CustomerDetailsPage() {
       </div>
 
       {/* Modals */}
-      <Modal isOpen={showPlanModal} onClose={() => setShowPlanModal(false)} title="Change Subscription Plan">
-        <form onSubmit={handleAssignPlan} className="space-y-3 text-xs">
-          <select className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-2" value={planForm.planKey} onChange={(e) => setPlanForm({ ...planForm, planKey: e.target.value })}>
-            {plans.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
-          </select>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={planForm.isComplimentary} onChange={(e) => setPlanForm({ ...planForm, isComplimentary: e.target.checked })} />
-            <span>Complimentary (₹0)</span>
+      <Modal
+        isOpen={showPlanModal}
+        onClose={() => {
+          if (!planLoading) setShowPlanModal(false);
+        }}
+        size="md"
+        title="Change Subscription Plan"
+        description={`Assign a new SaaS plan and billing cycle for ${cust.businessName}.`}
+      >
+        <form onSubmit={handleAssignPlan} className="space-y-4 text-xs">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-800/40 p-3 flex items-center justify-between">
+            <span className="text-slate-500 dark:text-slate-400">Current Subscription</span>
+            <span className="font-semibold text-slate-900 dark:text-white">
+              {sub ? `${sub.plan?.name || sub.planId} · ${sub.billingInterval}` : "No active plan"}
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-slate-700 dark:text-slate-200">
+              Target Plan *
+            </label>
+            <select
+              className="w-full h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white px-3 text-xs focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              value={planForm.planKey}
+              disabled={planLoading}
+              onChange={(e) => setPlanForm({ ...planForm, planKey: e.target.value })}
+            >
+              {plans.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-slate-700 dark:text-slate-200">
+              Billing Interval
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {(["MONTHLY", "ANNUAL"] as const).map((interval) => (
+                <button
+                  key={interval}
+                  type="button"
+                  disabled={planLoading}
+                  onClick={() => setPlanForm({ ...planForm, billingInterval: interval })}
+                  className={`py-2 px-3 rounded-lg border font-semibold transition-colors ${
+                    planForm.billingInterval === interval
+                      ? "bg-[#2563EB] text-white border-[#2563EB]"
+                      : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  {interval === "MONTHLY" ? "Monthly Billing" : "Annual Billing"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700/60 bg-slate-50/70 dark:bg-slate-800/30 p-3 cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5 rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB]"
+              checked={planForm.isComplimentary}
+              disabled={planLoading}
+              onChange={(e) => setPlanForm({ ...planForm, isComplimentary: e.target.checked })}
+            />
+            <div>
+              <div className="font-semibold text-slate-900 dark:text-white">
+                Grant Complimentary Access (₹0)
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                Assign full plan entitlements without generating a paid charge.
+              </div>
+            </div>
           </label>
-          <Input placeholder="Audit reason" value={planForm.reason} onChange={(e) => setPlanForm({ ...planForm, reason: e.target.value })} required />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setShowPlanModal(false)}>Cancel</Button>
-            <Button type="submit" size="sm">Apply Plan</Button>
-          </div>
-        </form>
-      </Modal>
 
-      <Modal isOpen={showTrialModal} onClose={() => setShowTrialModal(false)} title="Extend Workspace Trial">
-        <form onSubmit={handleExtendTrial} className="space-y-3 text-xs">
-          <Input type="number" min={1} max={90} value={trialForm.extraDays} onChange={(e) => setTrialForm({ ...trialForm, extraDays: Number(e.target.value) })} required />
-          <Input placeholder="Reason for extension" value={trialForm.reason} onChange={(e) => setTrialForm({ ...trialForm, reason: e.target.value })} required />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setShowTrialModal(false)}>Cancel</Button>
-            <Button type="submit" size="sm">Extend Trial</Button>
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-slate-700 dark:text-slate-200">
+              Audit Reason *
+            </label>
+            <Input
+              placeholder="e.g. Upgraded per enterprise onboarding request"
+              value={planForm.reason}
+              disabled={planLoading}
+              onChange={(e) => setPlanForm({ ...planForm, reason: e.target.value })}
+              required
+            />
           </div>
-        </form>
-      </Modal>
 
-      <Modal isOpen={showOverrideModal} onClose={() => setShowOverrideModal(false)} title="Apply Entitlement Override">
-        <form onSubmit={handleSetOverride} className="space-y-3 text-xs">
-          <Input placeholder="Key (e.g. seats.max, analytics.advanced)" value={overrideForm.key} onChange={(e) => setOverrideForm({ ...overrideForm, key: e.target.value })} required />
-          <select className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-2" value={overrideForm.overrideType} onChange={(e) => setOverrideForm({ ...overrideForm, overrideType: e.target.value as any })}>
-            <option value="LIMIT">LIMIT</option>
-            <option value="FEATURE">FEATURE</option>
-          </select>
-          {overrideForm.overrideType === "LIMIT" ? (
-            <Input type="number" value={overrideForm.limitValue} onChange={(e) => setOverrideForm({ ...overrideForm, limitValue: Number(e.target.value) })} />
-          ) : (
-            <label className="flex items-center gap-2"><input type="checkbox" checked={overrideForm.boolValue} onChange={(e) => setOverrideForm({ ...overrideForm, boolValue: e.target.checked })} /><span>Enabled</span></label>
+          {planError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-rose-700 dark:text-rose-300"
+            >
+              {planError}
+            </div>
           )}
-          <Input placeholder="Reason (required)" value={overrideForm.reason} onChange={(e) => setOverrideForm({ ...overrideForm, reason: e.target.value })} required />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setShowOverrideModal(false)}>Cancel</Button>
-            <Button type="submit" size="sm">Save Override</Button>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-700/60">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={planLoading}
+              onClick={() => setShowPlanModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" isLoading={planLoading} disabled={planLoading}>
+              Apply Plan
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={showTrialModal}
+        onClose={() => {
+          if (!trialLoading) setShowTrialModal(false);
+        }}
+        size="md"
+        title="Extend Workspace Trial"
+        description={`Add extra trial days to ${cust.businessName} and log the extension reason.`}
+      >
+        <form onSubmit={handleExtendTrial} className="space-y-4 text-xs">
+          <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 p-3 flex items-center justify-between">
+            <div>
+              <div className="text-[11px] text-amber-800 dark:text-amber-300">
+                Current Trial End
+              </div>
+              <div className="font-semibold text-amber-950 dark:text-amber-100">
+                {sub?.trialEnd ? formatDate(sub.trialEnd) : "Starts from today"}
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="text-[11px] text-amber-800 dark:text-amber-300">
+                New Trial End (+{Number(trialForm.extraDays) || 0}d)
+              </div>
+              <div className="font-bold text-amber-950 dark:text-amber-100">
+                {formatDate(
+                  new Date(
+                    (sub?.trialEnd && new Date(sub.trialEnd).getTime() > Date.now()
+                      ? new Date(sub.trialEnd).getTime()
+                      : Date.now()) +
+                      Math.max(1, Number(trialForm.extraDays) || 1) * 86400_000,
+                  ).toISOString(),
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-slate-700 dark:text-slate-200">
+              Additional Trial Days (1–90) *
+            </label>
+            <div className="flex flex-wrap gap-1.5 pb-1">
+              {[3, 7, 14, 30].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  disabled={trialLoading}
+                  onClick={() => setTrialForm({ ...trialForm, extraDays: d })}
+                  className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors ${
+                    Number(trialForm.extraDays) === d
+                      ? "bg-[#2563EB] text-white border-[#2563EB]"
+                      : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  +{d} Days
+                </button>
+              ))}
+            </div>
+            <Input
+              type="number"
+              min={1}
+              max={90}
+              value={trialForm.extraDays}
+              disabled={trialLoading}
+              onChange={(e) => setTrialForm({ ...trialForm, extraDays: Number(e.target.value) })}
+              required
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-slate-700 dark:text-slate-200">
+              Reason for Extension *
+            </label>
+            <Input
+              placeholder="e.g. Awaiting WhatsApp Business API verification"
+              value={trialForm.reason}
+              disabled={trialLoading}
+              onChange={(e) => setTrialForm({ ...trialForm, reason: e.target.value })}
+              required
+            />
+          </div>
+
+          {trialError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-rose-700 dark:text-rose-300"
+            >
+              {trialError}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-700/60">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={trialLoading}
+              onClick={() => setShowTrialModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" isLoading={trialLoading} disabled={trialLoading}>
+              Extend Trial
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={showOverrideModal}
+        onClose={() => {
+          if (!overrideLoading) setShowOverrideModal(false);
+        }}
+        size="md"
+        title="Apply Entitlement Override"
+        description={`Override a specific plan limit or feature flag for ${cust.businessName}.`}
+      >
+        <form onSubmit={handleSetOverride} className="space-y-4 text-xs">
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-slate-700 dark:text-slate-200">
+              Entitlement Key *
+            </label>
+            <div className="flex flex-wrap gap-1.5 pb-1">
+              {[
+                { key: "seats.max", type: "LIMIT" as const },
+                { key: "contacts.max", type: "LIMIT" as const },
+                { key: "channels.whatsapp.max", type: "LIMIT" as const },
+                { key: "channels.telegram.max", type: "LIMIT" as const },
+                { key: "widgets.max", type: "LIMIT" as const },
+                { key: "analytics.advanced", type: "FEATURE" as const },
+              ].map((preset) => (
+                <button
+                  key={preset.key}
+                  type="button"
+                  disabled={overrideLoading}
+                  onClick={() =>
+                    setOverrideForm({
+                      ...overrideForm,
+                      key: preset.key,
+                      overrideType: preset.type,
+                    })
+                  }
+                  className={`px-2 py-1 rounded-md border font-mono text-[10px] font-semibold transition-colors ${
+                    overrideForm.key === preset.key
+                      ? "bg-[#2563EB] text-white border-[#2563EB]"
+                      : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  {preset.key}
+                </button>
+              ))}
+            </div>
+            <Input
+              placeholder="Key (e.g. seats.max, analytics.advanced)"
+              value={overrideForm.key}
+              disabled={overrideLoading}
+              onChange={(e) => setOverrideForm({ ...overrideForm, key: e.target.value })}
+              required
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-slate-700 dark:text-slate-200">
+              Override Type
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {(["LIMIT", "FEATURE"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  disabled={overrideLoading}
+                  onClick={() => setOverrideForm({ ...overrideForm, overrideType: t })}
+                  className={`py-2 px-3 rounded-lg border font-semibold transition-colors ${
+                    overrideForm.overrideType === t
+                      ? "bg-[#2563EB] text-white border-[#2563EB]"
+                      : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  {t === "LIMIT" ? "Numeric Limit" : "Feature Flag"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {overrideForm.overrideType === "LIMIT" ? (
+            <div className="space-y-2.5">
+              <label className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-slate-50/70 dark:bg-slate-800/30 p-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB]"
+                  checked={overrideForm.isUnlimited}
+                  disabled={overrideLoading}
+                  onChange={(e) =>
+                    setOverrideForm({ ...overrideForm, isUnlimited: e.target.checked })
+                  }
+                />
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  Set Unlimited Allowance
+                </span>
+              </label>
+              {!overrideForm.isUnlimited && (
+                <div className="space-y-1.5">
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200">
+                    Limit Value *
+                  </label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={overrideForm.limitValue}
+                    disabled={overrideLoading}
+                    onChange={(e) =>
+                      setOverrideForm({ ...overrideForm, limitValue: Number(e.target.value) })
+                    }
+                    required
+                  />
+                </div>
+              )}
+            </div>
+          ) : (
+            <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700/60 bg-slate-50/70 dark:bg-slate-800/30 p-3 cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5 rounded border-slate-300 text-[#2563EB] focus:ring-[#2563EB]"
+                checked={overrideForm.boolValue}
+                disabled={overrideLoading}
+                onChange={(e) => setOverrideForm({ ...overrideForm, boolValue: e.target.checked })}
+              />
+              <div>
+                <div className="font-semibold text-slate-900 dark:text-white">Feature Enabled</div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Explicitly enable or disable this capability for this workspace.
+                </div>
+              </div>
+            </label>
+          )}
+
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-slate-700 dark:text-slate-200">
+              Audit Reason *
+            </label>
+            <Input
+              placeholder="e.g. Custom seat allowance approved by account team"
+              value={overrideForm.reason}
+              disabled={overrideLoading}
+              onChange={(e) => setOverrideForm({ ...overrideForm, reason: e.target.value })}
+              required
+            />
+          </div>
+
+          {overrideError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-rose-700 dark:text-rose-300"
+            >
+              {overrideError}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-700/60">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={overrideLoading}
+              onClick={() => setShowOverrideModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" isLoading={overrideLoading} disabled={overrideLoading}>
+              Save Override
+            </Button>
           </div>
         </form>
       </Modal>
