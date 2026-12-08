@@ -12,6 +12,7 @@ import { Tabs } from "@/components/ui/Tabs";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { SubscriptionStatusBadge } from "@/components/billing/SubscriptionStatusBadge";
 import { UsageProgress } from "@/components/billing/UsageProgress";
 import { ArrowLeft, LogIn, RefreshCw, ShieldAlert, Clock, Download } from "lucide-react";
@@ -33,6 +34,9 @@ export default function CustomerDetailsPage() {
 
   const [showTrialModal, setShowTrialModal] = useState(false);
   const [trialForm, setTrialForm] = useState({ extraDays: 7, reason: "" });
+  const [showSubStatusDialog, setShowSubStatusDialog] = useState(false);
+  const [subActionLoading, setSubActionLoading] = useState(false);
+  const [subActionError, setSubActionError] = useState<string | null>(null);
 
   const [showOverrideModal, setShowOverrideModal] = useState(false);
   const [overrideForm, setOverrideForm] = useState({
@@ -99,15 +103,47 @@ export default function CustomerDetailsPage() {
     }
   };
 
-  const handleToggleSubStatus = async () => {
+  const handleToggleSubStatus = () => {
     const sub = detail?.currentSubscription;
     if (!sub) return;
+    setSubActionError(null);
+    setShowSubStatusDialog(true);
+  };
+
+  const confirmToggleSubStatus = async () => {
+    const sub = detail?.currentSubscription;
+    if (!sub || subActionLoading) return;
     const action = sub.status === "SUSPENDED" ? "REACTIVATE" : "SUSPEND";
-    if (!confirm(`${action} subscription for ${detail.customer.businessName}?`)) return;
-    const res = await billingApi.adminSetCustomerStatus(customerId, action, `Superadmin ${action.toLowerCase()} from customer detail`);
-    if (res.success) {
-      toast({ title: "Status Updated", message: `Subscription ${action.toLowerCase()}ed.`, type: "success" });
-      await loadDetail();
+    setSubActionLoading(true);
+    setSubActionError(null);
+    try {
+      const res = await billingApi.adminSetCustomerStatus(
+        customerId,
+        action,
+        `Superadmin ${action.toLowerCase()} from customer detail`,
+      );
+      if (res.success) {
+        setShowSubStatusDialog(false);
+        toast({
+          title: action === "SUSPEND" ? "Subscription Suspended" : "Subscription Reactivated",
+          message:
+            action === "SUSPEND"
+              ? "Subscription suspended successfully."
+              : "Subscription reactivated successfully.",
+          type: "success",
+        });
+        await loadDetail();
+      } else {
+        const errMsg = res.error || "Unable to update subscription status. Please try again.";
+        setSubActionError(errMsg);
+        toast({ title: "Action Failed", message: errMsg, type: "error" });
+      }
+    } catch (err: any) {
+      const errMsg = err?.message || "Unable to update subscription status. Please try again.";
+      setSubActionError(errMsg);
+      toast({ title: "Action Failed", message: errMsg, type: "error" });
+    } finally {
+      setSubActionLoading(false);
     }
   };
 
@@ -401,6 +437,27 @@ export default function CustomerDetailsPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={showSubStatusDialog}
+        onClose={() => setShowSubStatusDialog(false)}
+        onConfirm={confirmToggleSubStatus}
+        isLoading={subActionLoading}
+        error={subActionError}
+        variant={sub?.status === "SUSPENDED" ? "warning" : "destructive"}
+        title={sub?.status === "SUSPENDED" ? "Reactivate Subscription?" : "Suspend Subscription?"}
+        description={
+          sub?.status === "SUSPENDED"
+            ? `Are you sure you want to reactivate the subscription for ${cust.businessName}?`
+            : `Are you sure you want to suspend the subscription for ${cust.businessName}?`
+        }
+        consequence={
+          sub?.status === "SUSPENDED"
+            ? "Subscription-based workspace features will be restored according to the active plan."
+            : "The customer may lose access to subscription-based features according to the suspension policy."
+        }
+        confirmText={sub?.status === "SUSPENDED" ? "Reactivate Subscription" : "Suspend Subscription"}
+      />
     </AdminLayout>
   );
 }

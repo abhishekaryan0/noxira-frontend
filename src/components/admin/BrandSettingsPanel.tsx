@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/ToastContext";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { apiClient } from "@/lib/api-client";
 import { useBrand } from "@/lib/brand-context";
 import {
@@ -256,9 +257,18 @@ export function BrandSettingsPanel() {
     }
   };
 
-  const handleResetAll = async () => {
-    if (!confirm("Reset all custom brand logos and names back to default Noxira branding?")) return;
+  const [showResetDialog, setShowResetDialog] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+
+  const handleResetAll = () => {
+    setResetError(null);
+    setShowResetDialog(true);
+  };
+
+  const confirmResetAll = async () => {
+    if (resetting) return;
     setResetting(true);
+    setResetError(null);
     try {
       const res = await apiClient.resetBrandDefaults();
       if (res.success && res.data) {
@@ -269,8 +279,17 @@ export function BrandSettingsPanel() {
         setUploadedAssets({});
         setBgCompare(null);
         await refreshBrand();
+        setShowResetDialog(false);
         toast({ title: "Reset Complete", message: "Default Noxira branding restored.", type: "success" });
+      } else {
+        const errMsg = res.error || "Unable to reset branding defaults.";
+        setResetError(errMsg);
+        toast({ title: "Reset Failed", message: errMsg, type: "error" });
       }
+    } catch (err: any) {
+      const errMsg = err?.message || "Unable to reset branding defaults.";
+      setResetError(errMsg);
+      toast({ title: "Reset Failed", message: errMsg, type: "error" });
     } finally {
       setResetting(false);
     }
@@ -550,6 +569,19 @@ export function BrandSettingsPanel() {
           );
         })}
       </div>
+
+      <ConfirmDialog
+        isOpen={showResetDialog}
+        onClose={() => setShowResetDialog(false)}
+        onConfirm={confirmResetAll}
+        isLoading={resetting}
+        error={resetError}
+        variant="warning"
+        title="Reset Branding to Default?"
+        description="Are you sure you want to reset all custom brand logos and names back to default Noxira branding?"
+        consequence="Uploaded custom logos and application name overrides will be cleared across the portal."
+        confirmText="Reset Branding"
+      />
     </div>
   );
 }

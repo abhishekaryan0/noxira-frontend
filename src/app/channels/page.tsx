@@ -210,17 +210,42 @@ export default function ConnectedChannelsPage() {
     }
   };
 
-  const handleRenameBot = async (chan: ConnectedChannel) => {
-    const nextName = window.prompt("Enter internal connection name for this Telegram bot:", chan.name);
-    if (!nextName || !nextName.trim() || nextName.trim() === chan.name) return;
-    setBusyChannelId(chan.id);
+  const [renameBotTarget, setRenameBotTarget] = useState<ConnectedChannel | null>(null);
+  const [renameBotValue, setRenameBotValue] = useState("");
+  const [renameBotLoading, setRenameBotLoading] = useState(false);
+  const [renameBotError, setRenameBotError] = useState<string | null>(null);
+
+  const handleRenameBot = (chan: ConnectedChannel) => {
+    setRenameBotError(null);
+    setRenameBotValue(chan.name);
+    setRenameBotTarget(chan);
+  };
+
+  const confirmRenameBot = async () => {
+    if (!renameBotTarget || renameBotLoading) return;
+    const trimmed = renameBotValue.trim();
+    if (!trimmed) {
+      setRenameBotError("Please enter a valid internal connection name.");
+      return;
+    }
+    if (trimmed === renameBotTarget.name) {
+      setRenameBotTarget(null);
+      return;
+    }
+    setRenameBotLoading(true);
+    setRenameBotError(null);
+    setBusyChannelId(renameBotTarget.id);
     try {
-      await apiClient.renameTelegramBot(chan.id, nextName.trim());
-      toast({ title: "Renamed", message: `Bot connection renamed to ${nextName.trim()}.`, type: "success" });
+      await apiClient.renameTelegramBot(renameBotTarget.id, trimmed);
+      toast({ title: "Renamed", message: `Bot connection renamed to ${trimmed}.`, type: "success" });
+      setRenameBotTarget(null);
       await fetchChannels();
     } catch (err: any) {
-      toast({ title: "Rename Failed", message: err?.message || "Failed to rename bot", type: "error" });
+      const errMsg = err?.message || "Failed to rename bot";
+      setRenameBotError(errMsg);
+      toast({ title: "Rename Failed", message: errMsg, type: "error" });
     } finally {
+      setRenameBotLoading(false);
       setBusyChannelId(null);
     }
   };
@@ -773,6 +798,27 @@ export default function ConnectedChannelsPage() {
         confirmText="Yes, Disconnect Account"
         variant="destructive"
       />
+
+      {/* Rename Telegram Bot Dialog */}
+      <ConfirmDialog
+        isOpen={!!renameBotTarget}
+        onClose={() => setRenameBotTarget(null)}
+        onConfirm={confirmRenameBot}
+        isLoading={renameBotLoading}
+        error={renameBotError}
+        variant="primary"
+        title="Rename Telegram Bot Connection"
+        description="Update the internal connection name shown to your team in Channels and the Unified Inbox."
+        confirmText="Save Name"
+      >
+        <Input
+          value={renameBotValue}
+          onChange={(e) => setRenameBotValue(e.target.value)}
+          placeholder="e.g. Support Bot"
+          disabled={renameBotLoading}
+          autoFocus
+        />
+      </ConfirmDialog>
     </ClientLayout>
   );
 }

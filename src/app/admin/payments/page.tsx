@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Tabs } from "@/components/ui/Tabs";
 import { useToast } from "@/components/ui/ToastContext";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { TableSkeleton, ErrorRetryState } from "@/components/shared/Skeletons";
 import { RefreshCw, Download, Search, RotateCcw, CheckCircle2 } from "lucide-react";
 
@@ -17,6 +18,9 @@ export default function AdminPaymentsInvoicesPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null);
+  const [refundTarget, setRefundTarget] = useState<any | null>(null);
+  const [refundLoading, setRefundLoading] = useState(false);
+  const [refundError, setRefundError] = useState<string | null>(null);
   const [data, setData] = useState<{ payments: any[]; invoices: any[]; webhooks: any[] }>({
     payments: [],
     invoices: [],
@@ -197,20 +201,9 @@ export default function AdminPaymentsInvoicesPage() {
                               size="sm"
                               variant="outline"
                               disabled={busyPaymentId === p.id}
-                              onClick={async () => {
-                                if (!confirm(`Issue full remaining refund for ${formatINR(Number(p.amount) - Number(p.refundedAmount || 0), true)}?`)) return;
-                                setBusyPaymentId(p.id);
-                                try {
-                                  const res = await billingApi.adminRefundPayment(p.id, { reason: "Admin initiated refund" });
-                                  if (!res.success) {
-                                    toast({ title: "Refund Failed", message: res.error || "Unable to refund", type: "error" });
-                                  } else {
-                                    toast({ title: "Refund Processed", message: `Refund ID: ${res.data?.refund?.refundId}`, type: "success" });
-                                    await loadData();
-                                  }
-                                } finally {
-                                  setBusyPaymentId(null);
-                                }
+                              onClick={() => {
+                                setRefundError(null);
+                                setRefundTarget(p);
                               }}
                               className="h-7 px-2 text-[11px] text-rose-600 border-rose-200 hover:bg-rose-50 gap-1"
                             >
@@ -303,6 +296,56 @@ export default function AdminPaymentsInvoicesPage() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        isOpen={!!refundTarget}
+        onClose={() => setRefundTarget(null)}
+        isLoading={refundLoading}
+        error={refundError}
+        variant="destructive"
+        title="Issue Full Remaining Refund?"
+        description={
+          refundTarget
+            ? `Are you sure you want to issue a full remaining refund of ${formatINR(
+                Number(refundTarget.amount) - Number(refundTarget.refundedAmount || 0),
+                true,
+              )}?`
+            : ""
+        }
+        consequence="This action initiates a payment gateway refund and updates the payment ledger."
+        confirmText="Issue Refund"
+        onConfirm={async () => {
+          if (!refundTarget || refundLoading) return;
+          setRefundLoading(true);
+          setBusyPaymentId(refundTarget.id);
+          setRefundError(null);
+          try {
+            const res = await billingApi.adminRefundPayment(refundTarget.id, {
+              reason: "Admin initiated refund",
+            });
+            if (!res.success) {
+              const errMsg = res.error || "Unable to process refund. Please try again.";
+              setRefundError(errMsg);
+              toast({ title: "Refund Failed", message: errMsg, type: "error" });
+            } else {
+              toast({
+                title: "Refund Processed",
+                message: `Refund ID: ${res.data?.refund?.refundId || "Completed"}`,
+                type: "success",
+              });
+              setRefundTarget(null);
+              await loadData();
+            }
+          } catch (err: any) {
+            const errMsg = err?.message || "Unable to process refund. Please try again.";
+            setRefundError(errMsg);
+            toast({ title: "Refund Failed", message: errMsg, type: "error" });
+          } finally {
+            setRefundLoading(false);
+            setBusyPaymentId(null);
+          }
+        }}
+      />
     </AdminLayout>
   );
 }
