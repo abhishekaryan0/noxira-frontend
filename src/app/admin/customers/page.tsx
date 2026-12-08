@@ -31,6 +31,9 @@ import {
   Sparkles,
   Copy,
   Check,
+  Building2,
+  CreditCard,
+  AlertCircle,
 } from "lucide-react";
 
 export default function AdminCustomersPage() {
@@ -60,6 +63,7 @@ export default function AdminCustomersPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [availablePlans, setAvailablePlans] = useState<PlanDto[]>([]);
   const [newCust, setNewCust] = useState({
     businessName: "",
@@ -154,11 +158,13 @@ export default function AdminCustomersPage() {
   const handleCreateCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCust.businessName || !newCust.ownerName || !newCust.email || !newCust.mobile) {
+      setCreateError("Please fill all required business, owner, email, and mobile fields.");
       toast({ title: "Missing Fields", message: "Please fill all required fields", type: "error" });
       return;
     }
 
     setIsSubmitting(true);
+    setCreateError(null);
     const passwordToUse = newCust.password.trim() || `Client@${Math.floor(1000 + Math.random() * 9000)}`;
 
     try {
@@ -182,6 +188,7 @@ export default function AdminCustomersPage() {
       });
 
       if (!res.success || !res.customer?.id || !res.credentials?.verifiedReady) {
+        setCreateError(res.error || "Unable to provision customer workspace. Please check details and retry.");
         return;
       }
 
@@ -435,7 +442,13 @@ Please sign in and connect your messaging channels.`;
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button onClick={() => setShowAddModal(true)} size="sm">
+          <Button
+            onClick={() => {
+              setCreateError(null);
+              setShowAddModal(true);
+            }}
+            size="sm"
+          >
             <UserPlus className="w-3.5 h-3.5 mr-1.5" />
             Onboard New Customer
           </Button>
@@ -506,90 +519,164 @@ Please sign in and connect your messaging channels.`;
       {/* Onboard Customer Modal */}
       <Modal
         isOpen={showAddModal}
-        onClose={() => setShowAddModal(false)}
-        size="md"
+        onClose={() => {
+          if (!isSubmitting) setShowAddModal(false);
+        }}
+        size="lg"
         title="Onboard New Business Customer"
-        description="Provision a verified business account with Indian DLT credentials and initial prepaid credits."
+        description="Create a multi-tenant Noxira workspace with verified owner credentials, subscription plan, and initial wallet balance."
       >
-        <form onSubmit={handleCreateCustomer} className="space-y-4 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Business / Legal Name *
-              </label>
-              <Input
-                placeholder="e.g. Verma Sweets & Dairy"
-                value={newCust.businessName}
-                onChange={(e) => setNewCust({ ...newCust, businessName: e.target.value })}
-                required
-              />
+        <form onSubmit={handleCreateCustomer} className="space-y-5 text-xs">
+          {/* Section 1: Business & Owner Details */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700/70 bg-white dark:bg-slate-900/40 p-4 space-y-3.5">
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
+              <Building2 className="w-3.5 h-3.5" />
+              <span>Business &amp; Owner Details</span>
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Business / Legal Name *
+                </label>
+                <Input
+                  placeholder="e.g. Verma Retail Pvt. Ltd."
+                  value={newCust.businessName}
+                  disabled={isSubmitting}
+                  onChange={(e) => setNewCust({ ...newCust, businessName: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Owner / Authorized Person *
+                </label>
+                <Input
+                  placeholder="e.g. Vikram Verma"
+                  value={newCust.ownerName}
+                  disabled={isSubmitting}
+                  onChange={(e) => setNewCust({ ...newCust, ownerName: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Login Email Address *
+                </label>
+                <Input
+                  type="email"
+                  placeholder="owner@business.com"
+                  value={newCust.email}
+                  disabled={isSubmitting}
+                  onChange={(e) => setNewCust({ ...newCust, email: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Mobile Number (+91) *
+                </label>
+                <Input
+                  type="tel"
+                  placeholder="9812345678"
+                  value={newCust.mobile}
+                  disabled={isSubmitting}
+                  onChange={(e) => setNewCust({ ...newCust, mobile: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Industry Category
+                </label>
+                <select
+                  value={newCust.businessCategory}
+                  disabled={isSubmitting}
+                  onChange={(e) => setNewCust({ ...newCust, businessCategory: e.target.value })}
+                  className="w-full h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                >
+                  <option value="Retail & Apparel">Retail &amp; Apparel</option>
+                  <option value="E-Commerce & Retail">E-Commerce &amp; Retail</option>
+                  <option value="Consumer Electronics">Consumer Electronics</option>
+                  <option value="Education & Coaching">Education &amp; Coaching</option>
+                  <option value="Hospitality & Dining">Hospitality &amp; Dining</option>
+                  <option value="Real Estate">Real Estate</option>
+                  <option value="Digital Marketing Agency">Digital Marketing Agency</option>
+                  <option value="Healthcare & Labs">Healthcare &amp; Labs</option>
+                  <option value="F&B & Retail">F&amp;B &amp; Retail</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  City
+                </label>
+                <Input
+                  placeholder="Mumbai"
+                  value={newCust.city}
+                  disabled={isSubmitting}
+                  onChange={(e) => setNewCust({ ...newCust, city: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  State
+                </label>
+                <Input
+                  placeholder="Maharashtra"
+                  value={newCust.state}
+                  disabled={isSubmitting}
+                  onChange={(e) => setNewCust({ ...newCust, state: e.target.value })}
+                />
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Owner / Authorized Person *
+                GSTIN (Optional)
               </label>
               <Input
-                placeholder="e.g. Vikram Verma"
-                value={newCust.ownerName}
-                onChange={(e) => setNewCust({ ...newCust, ownerName: e.target.value })}
-                required
+                placeholder="e.g. 27AABCU9603R1ZM"
+                value={newCust.gstin}
+                disabled={isSubmitting}
+                onChange={(e) => setNewCust({ ...newCust, gstin: e.target.value })}
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Email Address *
-              </label>
-              <Input
-                type="email"
-                placeholder="owner@business.com"
-                value={newCust.email}
-                onChange={(e) => setNewCust({ ...newCust, email: e.target.value })}
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Mobile Number (+91) *
-              </label>
-              <Input
-                type="tel"
-                placeholder="9812345678"
-                value={newCust.mobile}
-                onChange={(e) => setNewCust({ ...newCust, mobile: e.target.value })}
-                required
-              />
-            </div>
-          </div>
-
-          {/* Client Portal Authentication Credentials */}
-          <div className="bg-slate-50 dark:bg-slate-800/80 border border-slate-200/90 dark:border-slate-700 rounded-xl p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
-                <KeyRound className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                <span>Client Portal Login Credentials</span>
+          {/* Section 2: Client Portal Authentication Credentials */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700/70 bg-slate-50/80 dark:bg-slate-800/40 p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-white">
+                <KeyRound className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                <span>Owner Login Credentials</span>
               </div>
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={handleGeneratePassword}
-                className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:underline inline-flex items-center gap-1"
+                className="text-[11px] font-semibold text-[#2563EB] dark:text-blue-400 hover:underline inline-flex items-center gap-1"
               >
-                <Sparkles className="w-3 h-3 text-blue-500" />
+                <Sparkles className="w-3 h-3" />
                 <span>Auto-Generate Password</span>
               </button>
             </div>
 
             <div>
               <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Login Password *
+                Temporary Login Password
               </label>
               <div className="relative">
                 <Input
                   type={showPassword ? "text" : "password"}
-                  placeholder="e.g. Shopkeeper@123 (or auto-generate)"
+                  placeholder="Enter password or click Auto-Generate"
                   value={newCust.password}
+                  disabled={isSubmitting}
                   onChange={(e) => setNewCust({ ...newCust, password: e.target.value })}
                   leftIcon={<Lock className="w-3.5 h-3.5 text-slate-400" />}
                   className="pr-10"
@@ -604,93 +691,28 @@ Please sign in and connect your messaging channels.`;
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-                The business owner can login at <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold">/login</span> using their email (or phone number) with this password. If left blank, a secure temporary passcode will be assigned.
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                The owner can sign in at <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">/login</span> using email or mobile. If left blank, a random secure password is generated automatically.
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Category
-              </label>
-              <select
-                value={newCust.businessCategory}
-                onChange={(e) => setNewCust({ ...newCust, businessCategory: e.target.value })}
-                className="w-full h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="Retail & Apparel" className="dark:bg-slate-900 dark:text-white">Retail & Apparel</option>
-                <option value="Consumer Electronics" className="dark:bg-slate-900 dark:text-white">Consumer Electronics</option>
-                <option value="Education & Coaching" className="dark:bg-slate-900 dark:text-white">Education & Coaching</option>
-                <option value="Hospitality & Dining" className="dark:bg-slate-900 dark:text-white">Hospitality & Dining</option>
-                <option value="Real Estate" className="dark:bg-slate-900 dark:text-white">Real Estate</option>
-                <option value="Digital Marketing Agency" className="dark:bg-slate-900 dark:text-white">Digital Marketing Agency</option>
-                <option value="Healthcare & Labs" className="dark:bg-slate-900 dark:text-white">Healthcare & Labs</option>
-                <option value="F&B & Retail" className="dark:bg-slate-900 dark:text-white">F&B & Retail</option>
-              </select>
+          {/* Section 3: Subscription Plan & Initial Wallet */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700/70 bg-slate-50/60 dark:bg-slate-900/50 p-4 space-y-3.5">
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#0D9488]">
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>Subscription &amp; Initial Wallet</span>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                City
-              </label>
-              <Input
-                placeholder="Mumbai"
-                value={newCust.city}
-                onChange={(e) => setNewCust({ ...newCust, city: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                State
-              </label>
-              <Input
-                placeholder="Maharashtra"
-                value={newCust.state}
-                onChange={(e) => setNewCust({ ...newCust, state: e.target.value })}
-              />
-            </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                GSTIN (Optional)
-              </label>
-              <Input
-                placeholder="27AABCU9603R1ZM"
-                value={newCust.gstin}
-                onChange={(e) => setNewCust({ ...newCust, gstin: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Initial Messaging Wallet (₹)
-              </label>
-              <Input
-                type="number"
-                min={0}
-                placeholder="0"
-                value={newCust.initialWallet}
-                onChange={(e) => setNewCust({ ...newCust, initialWallet: e.target.value })}
-                leftIcon={<span className="text-xs font-bold text-slate-500">₹</span>}
-              />
-            </div>
-          </div>
-
-          {/* Subscription Plan Provisioning */}
-          <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/60 space-y-3">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Platform Subscription Provisioning
-            </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Subscription Plan
                 </label>
                 <select
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs"
+                  className="w-full h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                   value={newCust.planKey}
+                  disabled={isSubmitting}
                   onChange={(e) => setNewCust({ ...newCust, planKey: e.target.value })}
                 >
                   {availablePlans.length > 0 ? (
@@ -715,8 +737,9 @@ Please sign in and connect your messaging channels.`;
                   Billing Cycle
                 </label>
                 <select
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs"
+                  className="w-full h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                   value={newCust.billingInterval}
+                  disabled={isSubmitting}
                   onChange={(e) => setNewCust({ ...newCust, billingInterval: e.target.value as any })}
                 >
                   <option value="MONTHLY">Monthly</option>
@@ -729,8 +752,9 @@ Please sign in and connect your messaging channels.`;
                   Activation Mode
                 </label>
                 <select
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs"
+                  className="w-full h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                   value={newCust.subscriptionMode}
+                  disabled={isSubmitting}
                   onChange={(e) => setNewCust({ ...newCust, subscriptionMode: e.target.value as any })}
                 >
                   <option value="TRIAL">Free Trial</option>
@@ -739,15 +763,70 @@ Please sign in and connect your messaging channels.`;
                 </select>
               </div>
             </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Initial Communication Wallet Credit (₹)
+                </label>
+                <div className="flex items-center gap-1">
+                  {["0", "500", "1000", "5000"].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => setNewCust({ ...newCust, initialWallet: amt })}
+                      className={`px-2 py-0.5 rounded border text-[10px] font-semibold transition-colors ${
+                        newCust.initialWallet === amt
+                          ? "bg-[#2563EB] text-white border-[#2563EB]"
+                          : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      }`}
+                    >
+                      ₹{Number(amt).toLocaleString("en-IN")}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <Input
+                type="number"
+                min={0}
+                placeholder="0"
+                value={newCust.initialWallet}
+                disabled={isSubmitting}
+                onChange={(e) => setNewCust({ ...newCust, initialWallet: e.target.value })}
+                leftIcon={<span className="text-xs font-bold text-slate-500">₹</span>}
+              />
+            </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <Button variant="outline" type="button" onClick={() => setShowAddModal(false)} className="border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+          {createError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+              <span>{createError}</span>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+            <Button
+              variant="outline"
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => setShowAddModal(false)}
+              className="border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+            >
               Cancel
             </Button>
-            <Button type="submit" isLoading={isSubmitting} className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5 font-semibold">
+            <Button
+              type="submit"
+              isLoading={isSubmitting}
+              disabled={isSubmitting}
+              className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5 font-semibold"
+            >
               <KeyRound className="w-3.5 h-3.5" />
-              <span>Onboard & Provision Account</span>
+              <span>Onboard &amp; Provision Account</span>
             </Button>
           </div>
         </form>
