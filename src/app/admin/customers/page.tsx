@@ -278,78 +278,67 @@ Please sign in and connect your messaging channels.`;
 
   const columns: Column<Customer>[] = [
     {
-      header: "S.No",
-      className: "whitespace-nowrap w-14 text-center",
-      cell: (_row, index) => (
-        <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300">
-          {index + 1}
-        </span>
-      ),
-    },
-    {
-      header: "Business Name",
+      header: "Customer & Owner",
       accessorKey: "businessName",
       sortable: true,
       sortKey: "businessName",
-      className: "min-w-[180px]",
+      className: "min-w-[220px]",
       cell: (row) => (
-        <div>
-          <Link
-            href={`/admin/customers/${row.id}`}
-            className="font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 hover:underline"
-          >
-            {row.businessName}
-          </Link>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            {row.city}, {row.state}
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-xs font-bold text-slate-700 dark:text-slate-200 shrink-0">
+            {(row.businessName || "N").slice(0, 2).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <Link
+              href={`/admin/customers/${row.id}`}
+              className="font-semibold text-sm text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 hover:underline truncate block"
+            >
+              {row.businessName}
+            </Link>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              {row.ownerName} · {row.email}
+            </div>
           </div>
         </div>
       ),
     },
     {
-      header: "Owner",
-      accessorKey: "ownerName",
-      className: "min-w-[160px]",
+      header: "Contact & Category",
+      accessorKey: "mobile",
+      className: "whitespace-nowrap",
       cell: (row) => (
-        <div>
-          <div className="font-medium text-slate-900 dark:text-white">{row.ownerName}</div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">{row.email}</div>
+        <div className="space-y-1">
+          <div className="font-mono text-slate-800 dark:text-slate-200 text-xs">
+            {formatIndianMobile(row.mobile)}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+              {row.businessCategory}
+            </span>
+            <span className="text-[10px] text-slate-400 dark:text-slate-500">
+              {row.city}
+            </span>
+          </div>
         </div>
       ),
     },
     {
-      header: "Mobile",
-      accessorKey: "mobile",
-      className: "whitespace-nowrap",
-      cell: (row) => (
-        <span className="font-mono text-slate-800 dark:text-slate-200 text-xs">
-          {formatIndianMobile(row.mobile)}
-        </span>
-      ),
-    },
-    {
-      header: "Category",
-      accessorKey: "businessCategory",
-      className: "whitespace-nowrap",
-      cell: (row) => (
-        <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
-          {row.businessCategory}
-        </span>
-      ),
-    },
-    {
-      header: "Wallet Balance",
+      header: "Wallet",
       accessorKey: "walletBalance",
       sortable: true,
       sortKey: "walletBalance",
       className: "whitespace-nowrap",
       cell: (row) => (
         <div className="flex items-center gap-1.5">
-          <span className="font-bold text-slate-900 dark:text-white">{formatINR(row.walletBalance)}</span>
+          <span className="font-semibold tabular-nums text-slate-900 dark:text-white">
+            {formatINR(row.walletBalance)}
+          </span>
           <button
+            type="button"
             onClick={() => setWalletCust(row)}
-            className="p-1 rounded text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors"
+            className="p-1 rounded-md text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors"
             title="Adjust Wallet Balance"
+            aria-label={`Adjust wallet balance for ${row.businessName}`}
           >
             <Wallet className="w-3.5 h-3.5" />
           </button>
@@ -357,52 +346,55 @@ Please sign in and connect your messaging channels.`;
       ),
     },
     {
-      header: "Total Msgs",
+      header: "Messages",
       accessorKey: "totalMessages",
       sortable: true,
       sortKey: "totalMessages",
       className: "whitespace-nowrap",
       cell: (row) => (
-        <span className="font-semibold text-slate-700 dark:text-slate-300">{formatNumber(row.totalMessages)}</span>
+        <span className="font-medium tabular-nums text-slate-700 dark:text-slate-300">
+          {formatNumber(row.totalMessages)}
+        </span>
       ),
     },
     {
       header: "Status",
-      accessorKey: "accountStatus",
-      className: "whitespace-nowrap",
-      cell: (row) => <StatusBadge status={row.accountStatus} />,
-    },
-    {
-      header: "Registered",
       accessorKey: "registrationDate",
       sortable: true,
       sortKey: "createdAt",
       className: "whitespace-nowrap",
-      cell: (row) => <span className="text-slate-500 dark:text-slate-400 text-[11px]">{formatDate(row.registrationDate, false)}</span>,
+      cell: (row) => (
+        <div className="space-y-1">
+          <StatusBadge status={row.accountStatus} />
+          <div className="text-[10px] text-slate-400 dark:text-slate-500">
+            Joined {formatDate(row.registrationDate, false)}
+          </div>
+        </div>
+      ),
     },
     {
       header: "Actions",
-      className: "min-w-[320px] text-right pr-5",
+      className: "text-right whitespace-nowrap",
       cell: (row) => (
         <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
           <Button
             variant="outline"
             size="sm"
             onClick={() => handleLoginAsCustomer(row)}
-            className="h-7.5 px-2.5 text-xs bg-amber-50/80 hover:bg-amber-100/90 text-amber-900 border-amber-300/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700/60 dark:hover:bg-amber-900/50 font-medium gap-1.5 whitespace-nowrap shrink-0 shadow-none transition-colors"
-            title="Log in to customer portal as this business"
+            className="h-7 px-2.5 text-[11px] bg-amber-50/80 hover:bg-amber-100/90 text-amber-900 border-amber-300/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700/60 dark:hover:bg-amber-900/50 font-medium gap-1 whitespace-nowrap shrink-0 shadow-none transition-colors"
+            title="Open workspace as this customer"
           >
-            <LogIn className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
-            <span>Login as Client</span>
+            <LogIn className="w-3 h-3 text-amber-700 dark:text-amber-400 shrink-0" />
+            <span>Workspace</span>
           </Button>
 
           <Link href={`/admin/customers/${row.id}`} className="inline-flex shrink-0">
             <Button
               variant="outline"
               size="sm"
-              className="h-7.5 px-2.5 text-xs text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 gap-1.5 whitespace-nowrap shrink-0 shadow-none transition-colors"
+              className="h-7 px-2.5 text-[11px] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 gap-1 whitespace-nowrap shrink-0 shadow-none transition-colors"
             >
-              <Eye className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+              <Eye className="w-3 h-3 text-slate-500 dark:text-slate-400 shrink-0" />
               <span>View</span>
             </Button>
           </Link>
@@ -411,7 +403,7 @@ Please sign in and connect your messaging channels.`;
             variant="outline"
             size="sm"
             onClick={() => handleToggleStatus(row)}
-            className={`h-7.5 px-2.5 text-xs font-medium gap-1.5 whitespace-nowrap shrink-0 shadow-none transition-colors ${
+            className={`h-7 px-2.5 text-[11px] font-medium gap-1 whitespace-nowrap shrink-0 shadow-none transition-colors ${
               row.accountStatus === "active"
                 ? "border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-300 dark:hover:border-rose-700"
                 : "border-emerald-200 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:border-emerald-300 dark:hover:border-emerald-700"
@@ -419,9 +411,9 @@ Please sign in and connect your messaging channels.`;
             title={row.accountStatus === "active" ? "Suspend Customer Account" : "Activate Customer Account"}
           >
             {row.accountStatus === "active" ? (
-              <XCircle className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+              <XCircle className="w-3 h-3 text-rose-500 dark:text-rose-400 shrink-0" />
             ) : (
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-3 h-3 text-emerald-500 dark:text-emerald-400 shrink-0" />
             )}
             <span>{row.accountStatus === "active" ? "Suspend" : "Activate"}</span>
           </Button>
@@ -439,7 +431,7 @@ Please sign in and connect your messaging channels.`;
             Customer Directory
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Manage Indian business accounts, prepaid balances, TRAI DLT verification, and switch workspaces
+            Manage customer workspaces, owner accounts, prepaid wallet balances, and account status
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -454,7 +446,7 @@ Please sign in and connect your messaging channels.`;
         data={customersTable.data}
         columns={columns}
         searchPlaceholder="Search customer, business, mobile..."
-        tableClassName="min-w-[1250px]"
+        tableClassName="w-full"
         pagination={customersTable.pagination}
         onPageChange={customersTable.setPage}
         onPageSizeChange={customersTable.setLimit}
