@@ -38,6 +38,7 @@ export function CommonLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   // CAPTCHA State
   const [captchaId, setCaptchaId] = useState("");
@@ -75,6 +76,7 @@ export function CommonLoginPage() {
   const handleLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setError("");
+    setErrorCode(null);
     setCaptchaError("");
 
     if (!emailOrPhone.trim()) {
@@ -115,10 +117,11 @@ export function CommonLoginPage() {
 
         router.push(targetRoute);
       } else {
-        const errMsg = res.error || "Invalid credentials";
+        const errMsg = res.error || "Invalid email/mobile or password.";
         if (errMsg.toLowerCase().includes("captcha") || errMsg.toLowerCase().includes("security code")) {
           setCaptchaError(errMsg);
         } else {
+          setErrorCode(res.code || null);
           setError(errMsg);
         }
         fetchCaptcha(captchaId);
@@ -224,12 +227,41 @@ export function CommonLoginPage() {
             </div>
 
             <form onSubmit={handleLogin} className="space-y-5">
-              {error && (
-                <div className="rounded-[10px] bg-rose-50 border border-rose-200 p-3.5 flex items-start gap-2.5 text-xs text-rose-700 font-medium">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
-                  <span>{error}</span>
+              {error && errorCode === "ACCOUNT_SUSPENDED" ? (
+                <div
+                  role="alert"
+                  className="rounded-[10px] bg-amber-50 border border-amber-200 p-3.5 flex items-start gap-2.5 text-xs text-amber-950"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                  <div className="space-y-1">
+                    <div className="font-bold text-amber-950">Your Account Has Been Suspended</div>
+                    <p className="text-amber-900 leading-relaxed">
+                      Your Noxira account is currently suspended. You cannot access your workspace
+                      at this time. Please contact your account administrator or Noxira support for
+                      assistance.
+                    </p>
+                  </div>
                 </div>
-              )}
+              ) : error ? (
+                <div
+                  role="alert"
+                  className="rounded-[10px] bg-rose-50 border border-rose-200 p-3.5 flex items-start gap-2.5 text-xs text-rose-700 font-medium"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                  <div className="space-y-0.5">
+                    {errorCode === "ACCOUNT_PENDING" && (
+                      <div className="font-bold text-rose-800">Account Awaiting Approval</div>
+                    )}
+                    {errorCode === "ACCOUNT_DEACTIVATED" && (
+                      <div className="font-bold text-rose-800">Account Deactivated</div>
+                    )}
+                    {errorCode === "ACCOUNT_LOCKED" && (
+                      <div className="font-bold text-rose-800">Account Temporarily Locked</div>
+                    )}
+                    <span>{error}</span>
+                  </div>
+                </div>
+              ) : null}
 
               {/* 1. Email or Registered Mobile */}
               <div>

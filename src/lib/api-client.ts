@@ -53,7 +53,16 @@ export async function apiRequest<T = any>(
   path: string,
   options: RequestInit = {},
   _retried = false,
-): Promise<{ success: boolean; status?: number; data?: T; message?: string; error?: string; meta?: any }> {
+): Promise<{
+  success: boolean;
+  status?: number;
+  data?: T;
+  message?: string;
+  error?: string;
+  code?: string;
+  details?: any;
+  meta?: any;
+}> {
   const token = getStoredAccessToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -120,6 +129,8 @@ export async function apiRequest<T = any>(
       success: false,
       status: res.status,
       error: json.error || json.message || `Request failed (${res.status})`,
+      ...(json.code ? { code: json.code } : {}),
+      ...(json.details ? { details: json.details } : {}),
     };
   }
 
