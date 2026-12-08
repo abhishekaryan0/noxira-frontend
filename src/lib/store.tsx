@@ -181,7 +181,10 @@ interface AppContextType {
   }) => SupportTicket;
   replyToTicket: (ticketId: string, message: string, sender: "customer" | "support", senderName: string) => void;
   updateSupplier: (supplier: Supplier) => void;
-  updateCustomerStatus: (customerId: string, status: Customer["accountStatus"]) => void;
+  updateCustomerStatus: (
+    customerId: string,
+    status: Customer["accountStatus"],
+  ) => Promise<{ success: boolean; error?: string }>;
   manualCustomerWalletAdjustment: (customerId: string, amount: number, type: "credit" | "debit", note: string) => void;
   sendTestMessage: (mobile: string, channel: "sms" | "whatsapp", content: string) => { success: boolean; message: string };
   resetAllData: () => void;
@@ -1146,25 +1149,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   // Customer status
-  const updateCustomerStatus = (customerId: string, status: Customer["accountStatus"]) => {
-    setCustomers((prev) => prev.map((c) => (c.id === customerId ? { ...c, accountStatus: status } : c)));
+  const updateCustomerStatus = async (
+    customerId: string,
+    status: Customer["accountStatus"],
+  ): Promise<{ success: boolean; error?: string }> => {
+    const apiStatus =
+      status === "suspended" ? "SUSPENDED" : status === "pending_verification" ? "PENDING" : "ACTIVE";
 
-    backendFetch(`/customers/${encodeURIComponent(customerId)}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success) {
-          toast({
-            title: "Account Status Updated",
-            message: `Customer status is now ${status.toUpperCase()}.`,
-            type: "info",
-          });
-        }
-      })
-      .catch((e) => console.error("Customer status API error:", e));
+    try {
+      const res = await backendFetch(`/customers/${encodeURIComponent(customerId)}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: apiStatus }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setCustomers((prev) =>
+          prev.map((c) => (c.id === customerId ? { ...c, accountStatus: status } : c)),
+        );
+        toast({
+          title: apiStatus === "SUSPENDED" ? "Customer Suspended" : "Customer Activated",
+          message: `Customer status is now ${apiStatus}.`,
+          type: apiStatus === "SUSPENDED" ? "warning" : "success",
+        });
+        return { success: true };
+      }
+
+      const errMsg = data?.error || data?.message || `Failed to update customer status (${res.status})`;
+      toast({
+        title: "Status Update Failed",
+        message: errMsg,
+        type: "error",
+      });
+      return { success: false, error: errMsg };
+    } catch (e: any) {
+      const errMsg = e?.message || "Unable to reach server";
+      toast({
+        title: "Status Update Failed",
+        message: errMsg,
+        type: "error",
+      });
+      return { success: false, error: errMsg };
+    }
   };
 
   // Manual Customer Wallet Adjustment (Super Admin)

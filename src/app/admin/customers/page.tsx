@@ -14,6 +14,7 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { billingApi, type PlanDto } from "@/lib/billing-api";
 import { Customer } from "@/types";
 import {
@@ -97,15 +98,34 @@ export default function AdminCustomersPage() {
   } | null>(null);
   const [hasCopiedCreds, setHasCopiedCreds] = useState(false);
 
+  const [statusTarget, setStatusTarget] = useState<{
+    cust: Customer;
+    nextStatus: "active" | "suspended";
+  } | null>(null);
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
+
   const handleToggleStatus = (cust: Customer) => {
-    const newStatus = cust.accountStatus === "active" ? "suspended" : "active";
-    updateCustomerStatus(cust.id, newStatus);
-    setTimeout(() => customersTable.refetch(), 300);
-    toast({
-      title: `Customer ${newStatus === "active" ? "Activated" : "Suspended"}`,
-      message: `${cust.businessName} account status set to ${newStatus}.`,
-      type: newStatus === "active" ? "success" : "error",
-    });
+    const nextStatus = cust.accountStatus === "active" ? "suspended" : "active";
+    setStatusError(null);
+    setStatusTarget({ cust, nextStatus });
+  };
+
+  const confirmToggleStatus = async () => {
+    if (!statusTarget || statusLoading) return;
+    setStatusLoading(true);
+    setStatusError(null);
+    try {
+      const res = await updateCustomerStatus(statusTarget.cust.id, statusTarget.nextStatus);
+      if (res.success) {
+        setStatusTarget(null);
+        await customersTable.refetch();
+      } else {
+        setStatusError(res.error || "Unable to update customer status. Please try again.");
+      }
+    } finally {
+      setStatusLoading(false);
+    }
   };
 
   const handleLoginAsCustomer = (cust: Customer) => {
@@ -971,6 +991,35 @@ Please sign in and connect your messaging channels.`;
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={!!statusTarget}
+        onClose={() => setStatusTarget(null)}
+        onConfirm={confirmToggleStatus}
+        isLoading={statusLoading}
+        error={statusError}
+        variant={statusTarget?.nextStatus === "suspended" ? "destructive" : "warning"}
+        title={
+          statusTarget?.nextStatus === "suspended"
+            ? "Suspend Customer Account?"
+            : "Activate Customer Account?"
+        }
+        description={
+          statusTarget
+            ? statusTarget.nextStatus === "suspended"
+              ? `Are you sure you want to suspend ${statusTarget.cust.businessName} (${statusTarget.cust.email})?`
+              : `Are you sure you want to reactivate ${statusTarget.cust.businessName} (${statusTarget.cust.email})?`
+            : ""
+        }
+        consequence={
+          statusTarget?.nextStatus === "suspended"
+            ? "The customer owner and workspace team members will be blocked from logging in and active sessions will be revoked immediately."
+            : "The customer owner and workspace team members will regain login access according to their workspace permissions."
+        }
+        confirmText={
+          statusTarget?.nextStatus === "suspended" ? "Suspend Customer" : "Activate Customer"
+        }
+      />
     </AdminLayout>
   );
 }
