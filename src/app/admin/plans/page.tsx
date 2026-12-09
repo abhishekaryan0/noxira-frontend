@@ -10,13 +10,13 @@ import { Modal } from "@/components/ui/Modal";
 import { Tabs } from "@/components/ui/Tabs";
 import { TableSkeleton, ErrorRetryState } from "@/components/shared/Skeletons";
 import { billingApi, type AddOnDto, type PlanDto } from "@/lib/billing-api";
+import { getEntitlementLabel } from "@/lib/entitlement-display";
 import { Plus, Edit2, Copy, Archive, CheckCircle2, Layers } from "lucide-react";
 
 const ALL_FEATURE_KEYS = [
   "inbox.enabled",
   "contacts.enabled",
   "broadcasts.enabled",
-  "automation.enabled",
   "analytics.basic",
   "analytics.advanced",
   "team.assignment",
@@ -24,11 +24,9 @@ const ALL_FEATURE_KEYS = [
   "channels.facebook",
   "channels.instagram",
   "channels.whatsapp",
-  "channels.telegram",
+  "channels.telegram.bot",
+  "channels.telegram.personal",
   "channels.website_widget",
-  "api.access",
-  "ai.assistant",
-  "ai.advanced",
   "audit_logs.advanced",
   "support.priority",
 ];
@@ -38,15 +36,12 @@ const ALL_LIMIT_KEYS = [
   "channels.facebook.max",
   "channels.instagram.max",
   "channels.whatsapp.max",
-  "channels.telegram.max",
+  "channels.telegram.bot.max",
+  "channels.telegram.personal.max",
   "widgets.max",
   "contacts.max",
   "broadcasts.monthly",
   "broadcast_recipients.monthly",
-  "automation.active.max",
-  "automation.executions.monthly",
-  "ai.credits.monthly",
-  "api.requests.monthly",
 ];
 
 export default function AdminPlansPage() {
@@ -152,6 +147,15 @@ export default function AdminPlansPage() {
     const limMap = Object.fromEntries(ALL_LIMIT_KEYS.map((k) => [k, { value: 0, isUnlimited: false }]));
     for (const l of v?.limits || []) {
       limMap[l.limitKey] = { value: l.limitValue ?? 0, isUnlimited: l.isUnlimited };
+    }
+    const legacyTg = (v?.limits || []).find((l) => l.limitKey === "channels.telegram.max");
+    if (legacyTg) {
+      if (!limMap["channels.telegram.bot.max"]?.value && !limMap["channels.telegram.bot.max"]?.isUnlimited) {
+        limMap["channels.telegram.bot.max"] = { value: legacyTg.limitValue ?? 0, isUnlimited: legacyTg.isUnlimited };
+      }
+      if (!limMap["channels.telegram.personal.max"]?.value && !limMap["channels.telegram.personal.max"]?.isUnlimited) {
+        limMap["channels.telegram.personal.max"] = { value: legacyTg.limitValue ?? 0, isUnlimited: legacyTg.isUnlimited };
+      }
     }
 
     setPlanForm({
@@ -537,7 +541,7 @@ export default function AdminPlansPage() {
                       setPlanForm({ ...planForm, features: { ...planForm.features, [fk]: e.target.checked } })
                     }
                   />
-                  <span className="truncate">{fk}</span>
+                  <span className="truncate" title={fk}>{getEntitlementLabel(fk)}</span>
                 </label>
               ))}
             </div>
@@ -550,7 +554,10 @@ export default function AdminPlansPage() {
                 const entry = planForm.limits[lk] || { value: 0, isUnlimited: false };
                 return (
                   <div key={lk} className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px]">{lk}</span>
+                    <div className="min-w-0">
+                      <span className="text-xs font-medium text-slate-800 dark:text-slate-200">{getEntitlementLabel(lk)}</span>
+                      <span className="ml-1.5 font-mono text-[10px] text-slate-400">({lk})</span>
+                    </div>
                     <div className="flex items-center gap-2">
                       <label className="flex items-center gap-1 text-[11px]">
                         <input
