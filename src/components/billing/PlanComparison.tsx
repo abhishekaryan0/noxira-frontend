@@ -5,6 +5,10 @@ import { Check, Minus } from "lucide-react";
 import type { PlanDto } from "@/lib/billing-api";
 import { formatINR } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
+import {
+  formatEntitlementValue,
+  getEntitlementLabel,
+} from "@/lib/entitlement-display";
 
 interface PlanComparisonProps {
   plans: PlanDto[];
@@ -15,26 +19,26 @@ interface PlanComparisonProps {
 }
 
 const COMPARISON_LIMITS: Array<{ key: string; label: string }> = [
-  { key: "seats.max", label: "Team members" },
-  { key: "channels.facebook.max", label: "Facebook Pages" },
-  { key: "channels.instagram.max", label: "Instagram accounts" },
-  { key: "channels.whatsapp.max", label: "WhatsApp numbers" },
-  { key: "channels.telegram.max", label: "Telegram bots" },
-  { key: "widgets.max", label: "Website widgets" },
-  { key: "contacts.max", label: "Contacts allowance" },
-  { key: "broadcasts.monthly", label: "Monthly broadcasts" },
-  { key: "automation.executions.monthly", label: "Automation executions / mo" },
-  { key: "ai.credits.monthly", label: "AI credits / mo" },
+  { key: "automation.active.max", label: getEntitlementLabel("automation.active.max") },
+  { key: "automation.executions.monthly", label: getEntitlementLabel("automation.executions.monthly") },
+  { key: "broadcast_recipients.monthly", label: getEntitlementLabel("broadcast_recipients.monthly") },
+  { key: "broadcasts.monthly", label: getEntitlementLabel("broadcasts.monthly") },
+  { key: "seats.max", label: getEntitlementLabel("seats.max") },
+  { key: "contacts.max", label: getEntitlementLabel("contacts.max") },
+  { key: "channels.whatsapp.max", label: getEntitlementLabel("channels.whatsapp.max") },
+  { key: "channels.instagram.max", label: getEntitlementLabel("channels.instagram.max") },
+  { key: "channels.facebook.max", label: getEntitlementLabel("channels.facebook.max") },
+  { key: "channels.telegram.max", label: getEntitlementLabel("channels.telegram.max") },
+  { key: "widgets.max", label: getEntitlementLabel("widgets.max") },
 ];
 
 const COMPARISON_FEATURES: Array<{ key: string; label: string }> = [
-  { key: "inbox.enabled", label: "Unified Inbox" },
-  { key: "team.assignment", label: "Team Assignment" },
-  { key: "analytics.advanced", label: "Advanced Analytics" },
-  { key: "api.access", label: "API Access" },
-  { key: "team.custom_roles", label: "Custom Roles" },
-  { key: "audit_logs.advanced", label: "Advanced Audit Logs" },
-  { key: "support.priority", label: "Priority Support" },
+  { key: "inbox.enabled", label: getEntitlementLabel("inbox.enabled") },
+  { key: "team.assignment", label: getEntitlementLabel("team.assignment") },
+  { key: "analytics.advanced", label: getEntitlementLabel("analytics.advanced") },
+  { key: "team.custom_roles", label: getEntitlementLabel("team.custom_roles") },
+  { key: "audit_logs.advanced", label: getEntitlementLabel("audit_logs.advanced") },
+  { key: "support.priority", label: getEntitlementLabel("support.priority") },
 ];
 
 export function PlanComparison({
@@ -97,9 +101,17 @@ export function PlanComparison({
               <td className="py-2.5 px-4 font-medium text-slate-700 dark:text-slate-300">{row.label}</td>
               {plans.map((p) => {
                 const lim = p.currentVersion?.limits.find((l) => l.limitKey === row.key);
+                const formatted = formatEntitlementValue(row.key, lim);
                 return (
-                  <td key={p.id} className="py-2.5 px-4 font-semibold text-slate-900 dark:text-white tabular-nums">
-                    {lim?.isUnlimited ? "Unlimited" : lim?.limitValue ?? 0}
+                  <td
+                    key={p.id}
+                    className={`py-2.5 px-4 font-semibold tabular-nums ${
+                      formatted === "Not included"
+                        ? "text-slate-400 dark:text-slate-500 font-normal"
+                        : "text-slate-900 dark:text-white"
+                    }`}
+                  >
+                    {formatted}
                   </td>
                 );
               })}

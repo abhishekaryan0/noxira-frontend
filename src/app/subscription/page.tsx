@@ -7,6 +7,12 @@ import { useAppStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/components/ui/ToastContext";
 import { formatINR, formatDate, formatNumber } from "@/lib/utils";
+import {
+  formatEntitlementValue,
+  getEntitlementLabel,
+  isCustomerVisibleEntitlementKey,
+  sanitizeCustomerPlanDescription,
+} from "@/lib/entitlement-display";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -350,9 +356,28 @@ export default function SubscriptionPage() {
                     </h2>
                     {sub && (
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        Billing cycle: <span className="font-semibold">{sub.billingInterval}</span> · Next renewal:{" "}
-                        <span className="font-semibold">{formatDate(sub.currentPeriodEnd)}</span>
+                        Billing cycle: <span className="font-semibold">{sub.billingInterval === "ANNUAL" ? "Annual" : "Monthly"}</span>
+                        {sub.currentPeriodStart && (
+                          <>
+                            {" · "}Start date: <span className="font-semibold">{formatDate(sub.currentPeriodStart)}</span>
+                          </>
+                        )}
+                        {sub.currentPeriodEnd && (
+                          <>
+                            {" · "}Next billing: <span className="font-semibold">{formatDate(sub.currentPeriodEnd)}</span>
+                          </>
+                        )}
+                        {" · "}
+                        <span className="font-semibold">
+                          {sub.cancelAtPeriodEnd ? "Cancels at period end" : sub.status === "SUSPENDED" ? "Paused / Suspended" : "Auto-renews"}
+                        </span>
                       </p>
+                    )}
+                    {sub?.status === "SUSPENDED" && (
+                      <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        Your subscription is currently suspended. Upgrade or contact support to restore full plan features.
+                      </div>
                     )}
                   </div>
                   <div className="text-right">
@@ -371,8 +396,8 @@ export default function SubscriptionPage() {
                     <UsageProgress label="WhatsApp Numbers" used={subUsage.whatsappAccounts.used} limit={subUsage.whatsappAccounts.limit} isUnlimited={subUsage.whatsappAccounts.isUnlimited} />
                     <UsageProgress label="Facebook Pages" used={subUsage.facebookAccounts.used} limit={subUsage.facebookAccounts.limit} isUnlimited={subUsage.facebookAccounts.isUnlimited} />
                     <UsageProgress label="Instagram Accounts" used={subUsage.instagramAccounts.used} limit={subUsage.instagramAccounts.limit} isUnlimited={subUsage.instagramAccounts.isUnlimited} />
-                    <UsageProgress label="Automation Executions (mo)" used={subUsage.automationExecutionsMonthly.used} limit={subUsage.automationExecutionsMonthly.limit} isUnlimited={subUsage.automationExecutionsMonthly.isUnlimited} />
-                    <UsageProgress label="Broadcast Recipients (mo)" used={subUsage.broadcastRecipientsMonthly.used} limit={subUsage.broadcastRecipientsMonthly.limit} isUnlimited={subUsage.broadcastRecipientsMonthly.isUnlimited} />
+                    <UsageProgress label="Monthly Automation Executions" used={subUsage.automationExecutionsMonthly.used} limit={subUsage.automationExecutionsMonthly.limit} isUnlimited={subUsage.automationExecutionsMonthly.isUnlimited} />
+                    <UsageProgress label="Monthly Broadcast Recipients" used={subUsage.broadcastRecipientsMonthly.used} limit={subUsage.broadcastRecipientsMonthly.limit} isUnlimited={subUsage.broadcastRecipientsMonthly.isUnlimited} />
                   </div>
                 )}
               </div>
@@ -514,26 +539,51 @@ export default function SubscriptionPage() {
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 min-h-[32px]">{p.description}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 min-h-[36px]">
+                        {sanitizeCustomerPlanDescription(p.key, p.description)}
+                      </p>
                       <div className="mt-4">
                         <span className="text-2xl font-bold text-slate-900 dark:text-white">
                           {p.isEnterprise ? "Custom" : formatINR(price, false)}
                         </span>
                         {!p.isEnterprise && (
                           <span className="text-xs text-slate-500">
-                            /{billingInterval === "ANNUAL" ? "yr" : "mo"}
+                            /{billingInterval === "ANNUAL" ? "year" : "month"}
                           </span>
                         )}
                       </div>
-                      <div className="mt-4 space-y-1.5 text-xs text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-[#1e2d45] pt-3">
-                        {(p.currentVersion?.limits || []).slice(0, 6).map((l) => (
-                          <div key={l.limitKey} className="flex justify-between">
-                            <span className="text-slate-500">{l.limitKey}</span>
-                            <span className="font-semibold text-slate-900 dark:text-white">
-                              {l.isUnlimited ? "Unlimited" : formatNumber(l.limitValue ?? 0)}
-                            </span>
-                          </div>
-                        ))}
+                      <div className="mt-4 space-y-2 text-xs text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-[#1e2d45] pt-3">
+                        {(() => {
+                          const priorityOrder = [
+                            "automation.active.max",
+                            "automation.executions.monthly",
+                            "broadcast_recipients.monthly",
+                            "broadcasts.monthly",
+                            "seats.max",
+                            "contacts.max",
+                          ];
+                          const visibleLimits = (p.currentVersion?.limits || [])
+                            .filter((l) => isCustomerVisibleEntitlementKey(l.limitKey))
+                            .sort((a, b) => {
+                              const idxA = priorityOrder.indexOf(a.limitKey);
+                              const idxB = priorityOrder.indexOf(b.limitKey);
+                              const rankA = idxA === -1 ? 999 : idxA;
+                              const rankB = idxB === -1 ? 999 : idxB;
+                              return rankA - rankB;
+                            })
+                            .slice(0, 6);
+
+                          return visibleLimits.map((l) => (
+                            <div key={l.limitKey} className="flex items-center justify-between gap-2">
+                              <span className="text-slate-500 dark:text-slate-400">
+                                {getEntitlementLabel(l.limitKey)}
+                              </span>
+                              <span className="font-semibold text-slate-900 dark:text-white tabular-nums text-right">
+                                {formatEntitlementValue(l.limitKey, l)}
+                              </span>
+                            </div>
+                          ));
+                        })()}
                       </div>
                     </div>
                     <div className="mt-5">
@@ -566,6 +616,19 @@ export default function SubscriptionPage() {
                 );
               })}
             </div>
+
+            {plans.length > 0 && (
+              <div className="bg-white dark:bg-[#161d2e] rounded-xl border border-slate-200 dark:border-[#1e2d45] p-5 space-y-3">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Compare Plan Allowances &amp; Features</h3>
+                <PlanComparison
+                  plans={plans}
+                  currentPlanKey={sub?.plan?.key}
+                  billingInterval={billingInterval}
+                  onSelectPlan={handleSelectPlan}
+                  loadingPlanKey={loadingPlanKey}
+                />
+              </div>
+            )}
 
             <div className="space-y-3">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Available Add-ons</h3>
@@ -632,10 +695,9 @@ export default function SubscriptionPage() {
                   <UsageProgress label="WhatsApp Numbers" used={subUsage.whatsappAccounts.used} limit={subUsage.whatsappAccounts.limit} isUnlimited={subUsage.whatsappAccounts.isUnlimited} />
                   <UsageProgress label="Telegram Bots" used={subUsage.telegramBots.used} limit={subUsage.telegramBots.limit} isUnlimited={subUsage.telegramBots.isUnlimited} />
                   <UsageProgress label="Website Widgets" used={subUsage.websiteWidgets.used} limit={subUsage.websiteWidgets.limit} isUnlimited={subUsage.websiteWidgets.isUnlimited} />
-                  <UsageProgress label="Monthly Broadcasts" used={subUsage.broadcastsMonthly.used} limit={subUsage.broadcastsMonthly.limit} isUnlimited={subUsage.broadcastsMonthly.isUnlimited} />
-                  <UsageProgress label="Broadcast Recipients" used={subUsage.broadcastRecipientsMonthly.used} limit={subUsage.broadcastRecipientsMonthly.limit} isUnlimited={subUsage.broadcastRecipientsMonthly.isUnlimited} />
-                  <UsageProgress label="Automation Executions" used={subUsage.automationExecutionsMonthly.used} limit={subUsage.automationExecutionsMonthly.limit} isUnlimited={subUsage.automationExecutionsMonthly.isUnlimited} />
-                  <UsageProgress label="API Requests" used={subUsage.apiRequestsMonthly.used} limit={subUsage.apiRequestsMonthly.limit} isUnlimited={subUsage.apiRequestsMonthly.isUnlimited} />
+                  <UsageProgress label="Monthly Broadcast Campaigns" used={subUsage.broadcastsMonthly.used} limit={subUsage.broadcastsMonthly.limit} isUnlimited={subUsage.broadcastsMonthly.isUnlimited} />
+                  <UsageProgress label="Monthly Broadcast Recipients" used={subUsage.broadcastRecipientsMonthly.used} limit={subUsage.broadcastRecipientsMonthly.limit} isUnlimited={subUsage.broadcastRecipientsMonthly.isUnlimited} />
+                  <UsageProgress label="Monthly Automation Executions" used={subUsage.automationExecutionsMonthly.used} limit={subUsage.automationExecutionsMonthly.limit} isUnlimited={subUsage.automationExecutionsMonthly.isUnlimited} />
                 </div>
               </div>
 
@@ -663,17 +725,10 @@ export default function SubscriptionPage() {
                 <div className="bg-white dark:bg-[#161d2e] rounded-xl border border-slate-200 dark:border-[#1e2d45] p-5 space-y-3">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-blue-600" />
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">3. AI &amp; Add-on Usage</h3>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">3. Active Add-ons</h3>
                   </div>
-                  <UsageProgress
-                    label="AI Credits (mo)"
-                    used={aiUsage?.aiCredits?.used || 0}
-                    limit={aiUsage?.aiCredits?.limit ?? 0}
-                    isUnlimited={aiUsage?.aiCredits?.isUnlimited}
-                  />
-                  {(aiUsage?.activeAddOns || []).length > 0 && (
-                    <div className="pt-2 space-y-1 text-xs">
-                      <div className="font-semibold text-slate-500">Active Add-ons:</div>
+                  {(aiUsage?.activeAddOns || []).length > 0 ? (
+                    <div className="pt-1 space-y-1.5 text-xs">
                       {aiUsage.activeAddOns.map((a: any) => (
                         <div key={a.id} className="flex justify-between text-slate-800 dark:text-slate-200">
                           <span>{a.name}</span>
@@ -681,6 +736,10 @@ export default function SubscriptionPage() {
                         </div>
                       ))}
                     </div>
+                  ) : (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      No active add-ons on this workspace. You can purchase capacity add-ons from the Plans &amp; Add-ons tab.
+                    </p>
                   )}
                 </div>
               </div>
@@ -861,7 +920,7 @@ export default function SubscriptionPage() {
               <div className="font-semibold text-slate-700 dark:text-slate-200">Resources exceeding new plan limits:</div>
               {downgradeWarning.exceedingResources.map((r) => (
                 <div key={r.limitKey} className="flex justify-between py-1 border-b border-slate-100 dark:border-[#1e2d45]">
-                  <span>{r.limitKey}</span>
+                  <span>{getEntitlementLabel(r.limitKey)}</span>
                   <span className="font-semibold">
                     Using {r.currentUsage} (New limit: {r.newLimit})
                   </span>

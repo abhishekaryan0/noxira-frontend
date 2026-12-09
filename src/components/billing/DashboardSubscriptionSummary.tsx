@@ -17,8 +17,7 @@ export function DashboardSubscriptionSummary() {
   const ig = useUsageLimit("channels.instagram.max");
   const fb = useUsageLimit("channels.facebook.max");
   const autoExec = useUsageLimit("automation.executions.monthly");
-  const aiCredits = useUsageLimit("ai.credits.monthly");
-  const aiEnabled = Boolean(entitlements?.features?.["ai.assistant"]?.enabled);
+  const activeAuto = useUsageLimit("automation.active.max");
 
   if (!entitlements) return null;
 
@@ -67,19 +66,17 @@ export function DashboardSubscriptionSummary() {
         <UsageProgress label="Instagram Accounts" used={ig.used} limit={ig.limit} isUnlimited={ig.isUnlimited} />
         <UsageProgress label="Facebook Pages" used={fb.used} limit={fb.limit} isUnlimited={fb.isUnlimited} />
         <UsageProgress
-          label="Automation Executions (mo)"
+          label="Monthly Automation Executions"
           used={autoExec.used}
           limit={autoExec.limit}
           isUnlimited={autoExec.isUnlimited}
         />
-        {aiEnabled && (
-          <UsageProgress
-            label="AI Credits (mo)"
-            used={aiCredits.used}
-            limit={aiCredits.limit}
-            isUnlimited={aiCredits.isUnlimited}
-          />
-        )}
+        <UsageProgress
+          label="Active Automations"
+          used={activeAuto.used}
+          limit={activeAuto.limit}
+          isUnlimited={activeAuto.isUnlimited}
+        />
       </div>
     </div>
   );
