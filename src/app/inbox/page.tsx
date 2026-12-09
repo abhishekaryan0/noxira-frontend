@@ -1,8 +1,11 @@
 "use client";
 
-import React, { useState, useMemo, useRef, useEffect } from "react";
+import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { ClientLayout } from "@/components/client/ClientLayout";
 import { useAppStore } from "@/lib/store";
+import { useAuth } from "@/lib/auth-context";
+import { apiClient } from "@/lib/api-client";
+import { teamApi, type TeamItem } from "@/lib/team-api";
 import { useToast } from "@/components/ui/ToastContext";
 import { Button } from "@/components/ui/Button";
 import {
@@ -45,6 +48,12 @@ import {
   PanelRightOpen,
   ArrowLeft,
   ArrowRight,
+  Edit2,
+  Trash2,
+  Clock,
+  Copy,
+  Flag,
+  Users,
 } from "lucide-react";
 
 export default function UnifiedInboxPage() {
@@ -61,14 +70,16 @@ export default function UnifiedInboxPage() {
     addTagToConversation,
     removeTagFromConversation,
     addInternalNote,
+    refreshFromDatabase,
   } = useAppStore();
 
+  const { user } = useAuth();
   const { toast } = useToast();
 
   // Filters & Active Selection
   const [selectedChannel, setSelectedChannel] = useState<SocialChannelType | "all">("all");
   const [selectedChannelId, setSelectedChannelId] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "unread" | "resolved">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "unread" | "resolved" | "unassigned" | "mine">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedConvId, setSelectedConvId] = useState<string>(() => {
     return conversations[0]?.id || "";
@@ -83,12 +94,21 @@ export default function UnifiedInboxPage() {
   const [attachedFiles, setAttachedFiles] = useState<
     { name: string; size: string; type: "image" | "file"; url: string }[]
   >([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Right Panel, Mobile Navigation & Metadata Inputs
   const [showRightPanel, setShowRightPanel] = useState(true);
+  const [rightTab, setRightTab] = useState<"details" | "notes">("details");
   const [mobileView, setMobileView] = useState<"list" | "chat" | "profile">("list");
   const [newTagInput, setNewTagInput] = useState("");
   const [newNoteInput, setNewNoteInput] = useState("");
+  const [teams, setTeams] = useState<TeamItem[]>([]);
+  const [convDetails, setConvDetails] = useState<any>(null);
+  const [editingContact, setEditingContact] = useState(false);
+  const [contactForm, setContactForm] = useState({ name: "", email: "", city: "" });
+  const [savingContact, setSavingContact] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingNoteText, setEditingNoteText] = useState("");
 
   useEffect(() => {
     if (!selectedConvId && conversations.length > 0) {
@@ -124,6 +144,14 @@ export default function UnifiedInboxPage() {
       if (statusFilter === "unread" && conv.status !== "unread" && conv.unreadCount === 0)
         return false;
       if (statusFilter === "resolved" && conv.status !== "resolved") return false;
+      if (statusFilter === "unassigned" && (conv.assignedTo || conv.assignedToName)) return false;
+      if (
+        statusFilter === "mine" &&
+        conv.assignedTo !== user?.id &&
+        conv.assignedToName !== user?.name
+      ) {
+        return false;
+      }
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -137,7 +165,7 @@ export default function UnifiedInboxPage() {
       }
       return true;
     });
-  }, [conversations, selectedChannel, selectedChannelId, statusFilter, searchQuery]);
+  }, [conversations, selectedChannel, selectedChannelId, statusFilter, searchQuery, user?.id, user?.name]);
 
   // Active Selected Conversation
   const activeConversation = useMemo(() => {
@@ -148,12 +176,73 @@ export default function UnifiedInboxPage() {
     );
   }, [conversations, selectedConvId, filteredConversations]);
 
-  // Sync persisted messages from PostgreSQL whenever active conversation changes
+  const fetchDetails = useCallback(async (convId: string) => {
+    try {
+      const res: any = await apiClient.getConversationDetails(convId);
+      setConvDetails(res?.data ?? res);
+    } catch {
+      setConvDetails(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    teamApi
+      .listTeams()
+      .then((res: any) => setTeams(Array.isArray(res) ? res : res?.teams || []))
+      .catch(() => setTeams([]));
+  }, []);
+
+  // Sync persisted messages & details from PostgreSQL whenever active conversation changes
   useEffect(() => {
     if (activeConversation?.id) {
       void loadConversationMessages(activeConversation.id);
+      void fetchDetails(activeConversation.id);
+      setEditingContact(false);
+      setContactForm({
+        name: activeConversation.customerName || "",
+        email: activeConversation.customerEmail || "",
+        city: activeConversation.customerCity || "",
+      });
     }
-  }, [activeConversation?.id, loadConversationMessages]);
+  }, [activeConversation?.id, loadConversationMessages, fetchDetails]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    const maxBytes = 10 * 1024 * 1024;
+    for (const file of files) {
+      if (file.size > maxBytes) {
+        toast({
+          title: "File Too Large",
+          message: `"${file.name}" exceeds the 10 MB attachment limit.`,
+          type: "error",
+        });
+        continue;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const resultUrl = typeof reader.result === "string" ? reader.result : "";
+        const sizeLabel =
+          file.size >= 1024 * 1024
+            ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+            : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+        setAttachedFiles((prev) => [
+          ...prev,
+          {
+            name: file.name,
+            size: sizeLabel,
+            type: file.type.startsWith("image/") ? "image" : "file",
+            url: resultUrl,
+          },
+        ]);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    e.target.value = "";
+  };
 
   // Handle Send message / note
   const handleSendMessage = () => {
@@ -386,8 +475,8 @@ export default function UnifiedInboxPage() {
               </div>
 
               {/* Status Segment Tabs */}
-              <div className="grid grid-cols-4 gap-1 mt-2.5 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-[11px]">
-                {(["all", "open", "unread", "resolved"] as const).map((filter) => {
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 mt-2.5 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-[10px]">
+                {(["all", "open", "unread", "resolved", "unassigned", "mine"] as const).map((filter) => {
                   const isActive = statusFilter === filter;
                   return (
                     <button
@@ -425,7 +514,10 @@ export default function UnifiedInboxPage() {
                       onClick={() => {
                         setSelectedConvId(conv.id);
                         setMobileView("chat");
-                        if (isUnread) markConversationStatus(conv.id, "open");
+                        if (isUnread) {
+                          markConversationStatus(conv.id, "open");
+                          apiClient.markConversationRead(conv.id).catch(() => {});
+                        }
                       }}
                       className={`p-3.5 cursor-pointer transition-all border-l-[3px] ${
                         isSelected
@@ -615,16 +707,22 @@ export default function UnifiedInboxPage() {
                       <div className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shadow-subtle">
                         <UserCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                         <select
-                          value={activeConversation.assignedToName || ""}
-                          onChange={(e) =>
-                            assignConversation(activeConversation.id, e.target.value)
-                          }
+                          value={activeConversation.assignedTo || ""}
+                          onChange={(e) => {
+                            const selectedId = e.target.value;
+                            const member = teamMembers.find((m) => m.id === selectedId);
+                            assignConversation(
+                              activeConversation.id,
+                              member?.name || "",
+                              selectedId || undefined
+                            );
+                          }}
                           className="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer max-w-[85px] sm:max-w-[125px] truncate pr-0.5"
                           title={`Assigned agent: ${activeConversation.assignedToName || "Unassigned"}`}
                         >
                           <option value="" className="dark:bg-slate-900 dark:text-white">Unassigned</option>
                           {teamMembers.map((m) => (
-                            <option key={m.id} value={m.name} className="dark:bg-slate-900 dark:text-white">
+                            <option key={m.id} value={m.id} className="dark:bg-slate-900 dark:text-white">
                               {m.name}
                             </option>
                           ))}
@@ -917,28 +1015,19 @@ export default function UnifiedInboxPage() {
                         </div>
 
                         {/* Attachments */}
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          multiple
+                          accept="image/*,.pdf,.doc,.docx,.txt,.csv,.xls,.xlsx"
+                          onChange={handleFileChange}
+                          className="hidden"
+                        />
                         <button
                           type="button"
-                          onClick={() => {
-                            setAttachedFiles((prev) => [
-                              ...prev,
-                              {
-                                name: `Invoice_Receipt_${Math.floor(
-                                  1000 + Math.random() * 9000
-                                )}.pdf`,
-                                size: "142 KB",
-                                type: "file",
-                                url: "#",
-                              },
-                            ]);
-                            toast({
-                              title: "File Attached",
-                              message: "Mock receipt attached to reply.",
-                              type: "info",
-                            });
-                          }}
+                          onClick={() => fileInputRef.current?.click()}
                           className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                          title="Attach Document or Image"
+                          title="Attach Document or Image (max 10 MB)"
                         >
                           <Paperclip className="w-4 h-4" />
                         </button>
@@ -1060,7 +1149,7 @@ export default function UnifiedInboxPage() {
                 mobileView === "profile" ? "flex" : showRightPanel ? "hidden md:flex" : "hidden"
               )}
             >
-              <div className="p-5 border-b border-slate-100 dark:border-slate-800 text-center shrink-0 relative">
+              <div className="p-4 border-b border-slate-100 dark:border-slate-800 text-center shrink-0 relative">
                 <button
                   type="button"
                   onClick={() => setMobileView("chat")}
@@ -1069,7 +1158,7 @@ export default function UnifiedInboxPage() {
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
-                <div className="w-16 h-16 rounded-full bg-slate-900 text-white flex items-center justify-center text-lg font-bold mx-auto mb-3 shadow-subtle ring-2 ring-slate-100 dark:ring-slate-800">
+                <div className="w-14 h-14 rounded-full bg-slate-900 text-white flex items-center justify-center text-base font-bold mx-auto mb-2.5 shadow-subtle ring-2 ring-slate-100 dark:ring-slate-800">
                   {activeConversation.customerName
                     .split(" ")
                     .map((n) => n[0])
@@ -1083,40 +1172,131 @@ export default function UnifiedInboxPage() {
                 <div className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
                   {activeConversation.customerIdentifier}
                 </div>
+
+                {/* Right Pane Section Tabs */}
+                <div className="grid grid-cols-2 gap-1 mt-3 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setRightTab("details")}
+                    className={`py-1 rounded-md font-semibold transition-all ${
+                      rightTab === "details"
+                        ? "bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs"
+                        : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    Details
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRightTab("notes")}
+                    className={`py-1 rounded-md font-semibold transition-all ${
+                      rightTab === "notes"
+                        ? "bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs"
+                        : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    Notes &amp; Activity
+                  </button>
+                </div>
               </div>
 
               <div className="flex-1 min-h-0 overflow-y-auto">
+              {rightTab === "details" ? (
+                <>
               {/* Contact Information */}
               <div className="p-4 border-b border-slate-100 dark:border-slate-800 space-y-2.5 text-xs">
-                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  Contact Information
-                </div>
-
-                <div className="flex items-center gap-2.5 text-slate-700 dark:text-slate-300">
-                  <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="font-mono text-slate-900 dark:text-white">
-                    {activeConversation.customerIdentifier}
-                  </span>
-                </div>
-
-                {activeConversation.customerEmail && (
-                  <div className="flex items-center gap-2.5 text-slate-700 dark:text-slate-300">
-                    <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span className="truncate">{activeConversation.customerEmail}</span>
+                <div className="flex items-center justify-between">
+                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Contact Information
                   </div>
-                )}
-
-                {activeConversation.customerCity && (
-                  <div className="flex items-center gap-2.5 text-slate-700 dark:text-slate-300">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>{activeConversation.customerCity}</span>
-                  </div>
-                )}
-
-                <div className="flex items-center gap-2.5 text-slate-700 dark:text-slate-300">
-                  <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span>Started: {formatDateTime(activeConversation.createdAt)}</span>
+                  <button
+                    type="button"
+                    onClick={() => setEditingContact(!editingContact)}
+                    className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
+                  >
+                    <Edit2 className="w-3 h-3" />
+                    {editingContact ? "Cancel" : "Edit"}
+                  </button>
                 </div>
+
+                {editingContact ? (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (savingContact || !contactForm.name.trim()) return;
+                      setSavingContact(true);
+                      try {
+                        await apiClient.updateConversationContact(activeConversation.id, {
+                          customerName: contactForm.name.trim(),
+                          customerEmail: contactForm.email.trim() || null,
+                          customerCity: contactForm.city.trim() || null,
+                        });
+                        toast({ title: "Contact Updated", message: "Customer details saved.", type: "success" });
+                        setEditingContact(false);
+                        await Promise.all([fetchDetails(activeConversation.id), refreshFromDatabase()]);
+                      } catch (err: any) {
+                        toast({ title: "Update Failed", message: err?.message || "Failed to save contact.", type: "error" });
+                      } finally {
+                        setSavingContact(false);
+                      }
+                    }}
+                    className="space-y-2"
+                  >
+                    <input
+                      type="text"
+                      value={contactForm.name}
+                      onChange={(e) => setContactForm((p) => ({ ...p, name: e.target.value }))}
+                      placeholder="Customer Name"
+                      required
+                      className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                    />
+                    <input
+                      type="email"
+                      value={contactForm.email}
+                      onChange={(e) => setContactForm((p) => ({ ...p, email: e.target.value }))}
+                      placeholder="Email address"
+                      className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                    />
+                    <input
+                      type="text"
+                      value={contactForm.city}
+                      onChange={(e) => setContactForm((p) => ({ ...p, city: e.target.value }))}
+                      placeholder="City"
+                      className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                    />
+                    <Button type="submit" size="sm" disabled={savingContact} className="w-full text-xs">
+                      {savingContact ? "Saving..." : "Save Contact"}
+                    </Button>
+                  </form>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2.5 text-slate-700 dark:text-slate-300">
+                      <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="font-mono text-slate-900 dark:text-white">
+                        {activeConversation.customerIdentifier}
+                      </span>
+                    </div>
+
+                    {activeConversation.customerEmail && (
+                      <div className="flex items-center gap-2.5 text-slate-700 dark:text-slate-300">
+                        <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="truncate">{activeConversation.customerEmail}</span>
+                      </div>
+                    )}
+
+                    {activeConversation.customerCity && (
+                      <div className="flex items-center gap-2.5 text-slate-700 dark:text-slate-300">
+                        <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span>{activeConversation.customerCity}</span>
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-2.5 text-slate-700 dark:text-slate-300">
+                      <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>Started: {formatDateTime(activeConversation.createdAt)}</span>
+                    </div>
+                  </>
+                )}
 
                 {activeConversation.channelType === "website_chat" && activeConversation.metadata && (
                   <div className="mt-2 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5 text-[11px]">
@@ -1145,24 +1325,113 @@ export default function UnifiedInboxPage() {
                 )}
               </div>
 
-              {/* Assigned Agent */}
-              <div className="p-4 border-b border-slate-100 dark:border-slate-800 space-y-2 text-xs">
+              {/* Conversation Metadata & Assignment */}
+              <div className="p-4 border-b border-slate-100 dark:border-slate-800 space-y-3 text-xs">
                 <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  Assigned Agent
+                  Conversation Details
                 </div>
-                <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold">
-                      {(activeConversation.assignedToName || "Unassigned")[0]}
-                    </div>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
-                      {activeConversation.assignedToName || "Unassigned"}
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    Online
+
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500">Conversation ID</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(activeConversation.id);
+                      toast({ title: "Copied", message: "Conversation ID copied.", type: "info" });
+                    }}
+                    className="inline-flex items-center gap-1 font-mono text-slate-700 dark:text-slate-300 hover:text-blue-600"
+                    title={activeConversation.id}
+                  >
+                    <span>{activeConversation.id.slice(0, 8)}...</span>
+                    <Copy className="w-3 h-3" />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-500">Channel</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[160px]">
+                    {convDetails?.channel?.name || activeConversation.channelType}
                   </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-slate-500 flex items-center gap-1">
+                    <Flag className="w-3 h-3" /> Priority
+                  </span>
+                  <select
+                    value={String(convDetails?.priority || activeConversation.priority || "MEDIUM").toUpperCase()}
+                    onChange={async (e) => {
+                      const nextPriority = e.target.value as "LOW" | "MEDIUM" | "HIGH";
+                      try {
+                        await apiClient.updateConversationPriority(activeConversation.id, nextPriority);
+                        toast({ title: "Priority Updated", message: `Set to ${nextPriority}`, type: "success" });
+                        await fetchDetails(activeConversation.id);
+                      } catch (err: any) {
+                        toast({ title: "Error", message: err?.message || "Failed to update priority", type: "error" });
+                      }
+                    }}
+                    className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                  >
+                    <option value="LOW">Low</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="HIGH">High</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5 pt-1">
+                  <label className="text-[11px] text-slate-500 flex items-center gap-1">
+                    <Users className="w-3 h-3" /> Assigned Team
+                  </label>
+                  <select
+                    value={convDetails?.assignedTeamId || ""}
+                    onChange={async (e) => {
+                      const teamId = e.target.value || null;
+                      const teamObj = teams.find((t) => t.id === teamId);
+                      try {
+                        await apiClient.assignConversation(activeConversation.id, {
+                          agentId: activeConversation.assignedTo || null,
+                          agentName: activeConversation.assignedToName || null,
+                          teamId,
+                          teamName: teamObj?.name || null,
+                        });
+                        toast({ title: "Team Updated", message: teamObj ? `Assigned to ${teamObj.name}` : "Team cleared", type: "success" });
+                        await fetchDetails(activeConversation.id);
+                      } catch (err: any) {
+                        toast({ title: "Error", message: err?.message || "Failed to assign team", type: "error" });
+                      }
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200"
+                  >
+                    <option value="">No team assigned</option>
+                    {teams.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] text-slate-500 flex items-center gap-1">
+                    <UserCheck className="w-3 h-3" /> Assigned Agent
+                  </label>
+                  <select
+                    value={activeConversation.assignedTo || ""}
+                    onChange={(e) => {
+                      const selectedId = e.target.value;
+                      const member = teamMembers.find((m) => m.id === selectedId);
+                      assignConversation(activeConversation.id, member?.name || "", selectedId || undefined);
+                      void fetchDetails(activeConversation.id);
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200"
+                  >
+                    <option value="">Unassigned</option>
+                    {teamMembers.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -1238,9 +1507,11 @@ export default function UnifiedInboxPage() {
                   </div>
                 </div>
               </div>
-
+              </>
+              ) : (
+                <>
               {/* Internal Notes History */}
-              <div className="p-4 space-y-2.5 text-xs flex-1">
+              <div className="p-4 border-b border-slate-100 dark:border-slate-800 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
                     <Lock className="w-3 h-3 text-amber-600" />
@@ -1258,16 +1529,90 @@ export default function UnifiedInboxPage() {
                         key={note.id}
                         className="p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 text-xs shadow-xs"
                       >
-                        <p className="leading-relaxed text-slate-900 dark:text-amber-100 font-normal text-xs">{note.content}</p>
-                        <div className="mt-2 flex items-center justify-between text-[11px] text-amber-800 dark:text-amber-300 font-medium pt-1.5 border-t border-amber-200/50 dark:border-amber-800/40">
-                          <span className="font-semibold">{note.author}</span>
-                          <span
-                            className="text-amber-700 dark:text-amber-400 text-[10px]"
-                            title={formatDateTime(note.createdAt)}
-                          >
-                            {formatRelativeTime(note.createdAt)}
-                          </span>
-                        </div>
+                        {editingNoteId === note.id ? (
+                          <div className="space-y-1.5">
+                            <textarea
+                              value={editingNoteText}
+                              onChange={(e) => setEditingNoteText(e.target.value)}
+                              rows={2}
+                              className="w-full p-1.5 text-xs bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded text-slate-900 dark:text-white"
+                            />
+                            <div className="flex justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setEditingNoteId(null)}
+                                className="px-2 py-0.5 text-[10px] rounded border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!editingNoteText.trim()) return;
+                                  try {
+                                    await apiClient.updateConversationNote(
+                                      activeConversation.id,
+                                      note.id,
+                                      editingNoteText.trim()
+                                    );
+                                    setEditingNoteId(null);
+                                    await refreshFromDatabase();
+                                    toast({ title: "Note Updated", message: "Internal note saved.", type: "success" });
+                                  } catch (err: any) {
+                                    toast({ title: "Error", message: err?.message || "Failed to update note", type: "error" });
+                                  }
+                                }}
+                                className="px-2 py-0.5 text-[10px] rounded bg-amber-600 text-white font-semibold"
+                              >
+                                Save
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <p className="leading-relaxed text-slate-900 dark:text-amber-100 font-normal text-xs whitespace-pre-wrap">
+                              {note.content}
+                            </p>
+                            <div className="mt-2 flex items-center justify-between text-[11px] text-amber-800 dark:text-amber-300 font-medium pt-1.5 border-t border-amber-200/50 dark:border-amber-800/40">
+                              <span className="font-semibold">{note.author}</span>
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className="text-amber-700 dark:text-amber-400 text-[10px]"
+                                  title={formatDateTime(note.createdAt)}
+                                >
+                                  {formatRelativeTime(note.createdAt)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingNoteId(note.id);
+                                    setEditingNoteText(note.content);
+                                  }}
+                                  className="text-amber-700 dark:text-amber-300 hover:text-amber-900"
+                                  title="Edit Note"
+                                >
+                                  <Edit2 className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      await apiClient.deleteConversationNote(activeConversation.id, note.id);
+                                      await refreshFromDatabase();
+                                      toast({ title: "Note Deleted", message: "Internal note removed.", type: "info" });
+                                    } catch (err: any) {
+                                      toast({ title: "Error", message: err?.message || "Failed to delete note", type: "error" });
+                                    }
+                                  }}
+                                  className="text-rose-600 dark:text-rose-400 hover:text-rose-800"
+                                  title="Delete Note"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                          </>
+                        )}
                       </div>
                     ))
                   )}
@@ -1300,6 +1645,35 @@ export default function UnifiedInboxPage() {
                   </Button>
                 </form>
               </div>
+
+              {/* Customer Activity Timeline */}
+              <div className="p-4 space-y-2.5 text-xs">
+                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  <span>Customer Activity</span>
+                </div>
+
+                <div className="space-y-2 border-l-2 border-slate-200 dark:border-slate-700 pl-3 ml-1">
+                  {(convDetails?.assignmentHistory || []).map((evt: any) => (
+                    <div key={evt.id} className="text-[11px] space-y-0.5">
+                      <div className="font-medium text-slate-800 dark:text-slate-200">
+                        {evt.reason || (evt.newAssigneeName ? `Assigned to ${evt.newAssigneeName}` : "Assignment updated")}
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        {evt.assignedByName || "System"} · {formatRelativeTime(evt.createdAt)}
+                      </div>
+                    </div>
+                  ))}
+                  <div className="text-[11px] space-y-0.5">
+                    <div className="font-medium text-slate-800 dark:text-slate-200">Conversation started</div>
+                    <div className="text-[10px] text-slate-400">
+                      {formatDateTime(activeConversation.createdAt)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              </>
+              )}
               </div>
             </div>
           )}

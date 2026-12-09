@@ -305,6 +305,52 @@ export const apiClient = {
       method: "DELETE",
     }),
 
+  getConversationDetails: (id: string) =>
+    apiRequest(`/conversations/${encodeURIComponent(id)}/details`, { cache: "no-store" }),
+
+  markConversationRead: (id: string) =>
+    apiRequest(`/conversations/${encodeURIComponent(id)}/read`, { method: "POST" }),
+
+  updateConversationPriority: (id: string, priority: "LOW" | "MEDIUM" | "HIGH") =>
+    apiRequest(`/conversations/${encodeURIComponent(id)}/priority`, {
+      method: "PATCH",
+      body: JSON.stringify({ priority }),
+    }),
+
+  updateConversationContact: (
+    id: string,
+    payload: { customerName?: string; customerEmail?: string | null; customerCity?: string | null }
+  ) =>
+    apiRequest(`/conversations/${encodeURIComponent(id)}/contact`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  assignConversation: (
+    id: string,
+    payload: {
+      agentId?: string | null;
+      agentName?: string | null;
+      teamId?: string | null;
+      teamName?: string | null;
+    }
+  ) =>
+    apiRequest(`/conversations/${encodeURIComponent(id)}/assign`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  updateConversationNote: (id: string, noteId: string, content: string) =>
+    apiRequest(`/conversations/${encodeURIComponent(id)}/notes/${encodeURIComponent(noteId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ content }),
+    }),
+
+  deleteConversationNote: (id: string, noteId: string) =>
+    apiRequest(`/conversations/${encodeURIComponent(id)}/notes/${encodeURIComponent(noteId)}`, {
+      method: "DELETE",
+    }),
+
   connectChannel: (payload: {
     channelType: string;
     name: string;

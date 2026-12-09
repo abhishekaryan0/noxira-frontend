@@ -331,6 +331,187 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshFromDatabase();
   }, [refreshFromDatabase]);
 
+  // Real-time Inbox SSE subscription (/api/v1/inbox/events)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const token = getStoredAccessToken();
+    if (!token) return;
+
+    let cancelled = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let activeController: AbortController | null = null;
+
+    const connectStream = async () => {
+      if (cancelled) return;
+      const currentToken = getStoredAccessToken();
+      if (!currentToken) return;
+
+      activeController = new AbortController();
+      try {
+        const res = await fetch(`${API_BASE_URL}/inbox/events`, {
+          headers: { Authorization: `Bearer ${currentToken}` },
+          signal: activeController.signal,
+        });
+        if (!res.ok || !res.body) {
+          throw new Error(`SSE HTTP ${res.status}`);
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (!cancelled) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const chunks = buffer.split("\n\n");
+          buffer = chunks.pop() || "";
+
+          for (const chunk of chunks) {
+            const lines = chunk.split("\n");
+            let eventName = "message";
+            let dataLine = "";
+            for (const line of lines) {
+              if (line.startsWith("event:")) {
+                eventName = line.slice(6).trim();
+              } else if (line.startsWith("data:")) {
+                dataLine += line.slice(5).trim();
+              }
+            }
+            if (!dataLine || eventName === "connected") continue;
+
+            try {
+              const payload = JSON.parse(dataLine);
+              if (eventName === "conversation" && payload.conversation) {
+                const incomingConv = payload.conversation;
+                const incomingMsg = payload.message;
+                setConversations((prev) => {
+                  const exists = prev.some((c) => c.id === incomingConv.id);
+                  if (!exists) {
+                    return [
+                      {
+                        ...incomingConv,
+                        channelType: String(incomingConv.channelType || "whatsapp").toLowerCase(),
+                        status: String(incomingConv.status || "open").toLowerCase(),
+                        priority: String(incomingConv.priority || "medium").toLowerCase(),
+                        messages: incomingMsg ? [incomingMsg] : [],
+                        internalNotes: [],
+                        tags: incomingConv.tags || [],
+                      },
+                      ...prev,
+                    ];
+                  }
+                  return prev.map((c) => {
+                    if (c.id !== incomingConv.id) return c;
+                    const msgs = incomingMsg
+                      ? c.messages.some((m) => m.id === incomingMsg.id)
+                        ? c.messages.map((m) => (m.id === incomingMsg.id ? { ...m, ...incomingMsg } : m))
+                        : [...c.messages, incomingMsg]
+                      : c.messages;
+                    return {
+                      ...c,
+                      ...incomingConv,
+                      channelType: String(incomingConv.channelType || c.channelType).toLowerCase(),
+                      status: String(incomingConv.status || c.status).toLowerCase(),
+                      priority: String(incomingConv.priority || c.priority || "medium").toLowerCase(),
+                      messages: msgs,
+                    };
+                  });
+                });
+              } else if (eventName === "message" && payload.conversationId && payload.message) {
+                const msg = payload.message;
+                setConversations((prev) =>
+                  prev.map((c) => {
+                    if (c.id !== payload.conversationId) return c;
+                    const exists = c.messages.some((m) => m.id === msg.id);
+                    const nextMsgs = exists
+                      ? c.messages.map((m) => (m.id === msg.id ? { ...m, ...msg } : m))
+                      : [...c.messages, msg];
+                    return {
+                      ...c,
+                      messages: nextMsgs,
+                      lastMessage: msg.isInternalNote ? c.lastMessage : msg.content || c.lastMessage,
+                      lastMessageTime: msg.isInternalNote ? c.lastMessageTime : msg.createdAt || c.lastMessageTime,
+                    };
+                  })
+                );
+              } else if (eventName === "status" && payload.conversationId) {
+                setConversations((prev) =>
+                  prev.map((c) =>
+                    c.id === payload.conversationId
+                      ? {
+                          ...c,
+                          status: String(payload.status || c.status).toLowerCase() as any,
+                          unreadCount: payload.unreadCount ?? c.unreadCount,
+                        }
+                      : c
+                  )
+                );
+              } else if (eventName === "assignment" && payload.conversationId) {
+                setConversations((prev) =>
+                  prev.map((c) =>
+                    c.id === payload.conversationId
+                      ? {
+                          ...c,
+                          assignedTo: payload.assignedToId ?? undefined,
+                          assignedToName: payload.assignedToName ?? "",
+                        }
+                      : c
+                  )
+                );
+              } else if (eventName === "tags" && payload.conversationId) {
+                setConversations((prev) =>
+                  prev.map((c) =>
+                    c.id === payload.conversationId ? { ...c, tags: payload.tags || [] } : c
+                  )
+                );
+              } else if (eventName === "note" && payload.conversationId) {
+                setConversations((prev) =>
+                  prev.map((c) => {
+                    if (c.id !== payload.conversationId) return c;
+                    const existingNotes = c.internalNotes || [];
+                    if (payload.deletedNoteId) {
+                      return {
+                        ...c,
+                        internalNotes: existingNotes.filter((n) => n.id !== payload.deletedNoteId),
+                      };
+                    }
+                    if (payload.note) {
+                      const has = existingNotes.some((n) => n.id === payload.note.id);
+                      return {
+                        ...c,
+                        internalNotes: has
+                          ? existingNotes.map((n) => (n.id === payload.note.id ? payload.note : n))
+                          : [...existingNotes, payload.note],
+                      };
+                    }
+                    return c;
+                  })
+                );
+              }
+            } catch {
+              // Ignore malformed SSE JSON chunk
+            }
+          }
+        }
+      } catch {
+        // Silent reconnect if not aborted
+      } finally {
+        if (!cancelled) {
+          reconnectTimer = setTimeout(connectStream, 5000);
+        }
+      }
+    };
+
+    void connectStream();
+
+    return () => {
+      cancelled = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      activeController?.abort();
+    };
+  }, [activeCustomerId]);
+
   // Active customer object
   const activeCustomer = useMemo(() => {
     const found = customers.find((c) => c.id === activeCustomerId);
@@ -1639,19 +1820,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const assignConversation = useCallback(
     (conversationId: string, agentName: string, agentId?: string) => {
+      const cleanName = agentName.trim();
       setConversations((prev) =>
         prev.map((c) =>
-          c.id === conversationId ? { ...c, assignedToName: agentName, assignedTo: agentId || c.assignedTo } : c
+          c.id === conversationId
+            ? { ...c, assignedToName: cleanName, assignedTo: agentId || undefined }
+            : c
         )
       );
       backendFetch(`/conversations/${encodeURIComponent(conversationId)}/assign`, {
         method: "PATCH",
-        body: JSON.stringify({ agentId: agentId || null, agentName }),
+        body: JSON.stringify({ agentId: agentId || null, agentName: cleanName || null }),
       }).catch((e) => console.error("Assign conversation API error:", e));
 
       toast({
-        title: "Conversation Assigned",
-        message: `Assigned to ${agentName}.`,
+        title: cleanName ? "Conversation Assigned" : "Conversation Unassigned",
+        message: cleanName ? `Assigned to ${cleanName}.` : "Assignee cleared.",
         type: "success",
       });
     },
