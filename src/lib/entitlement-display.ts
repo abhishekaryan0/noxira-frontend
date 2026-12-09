@@ -4,6 +4,9 @@ export const HIDDEN_ENTITLEMENT_KEYS = new Set<string>([
   "api.access",
   "ai.assistant",
   "ai.advanced",
+  "automation.active.max",
+  "automation.executions.monthly",
+  "automation.enabled",
 ]);
 
 const ENTITLEMENT_LABELS: Record<string, string> = {
@@ -44,7 +47,13 @@ export function isCustomerVisibleEntitlementKey(key: string): boolean {
   if (!key) return false;
   const normalized = key.trim().toLowerCase();
   if (HIDDEN_ENTITLEMENT_KEYS.has(normalized)) return false;
-  if (normalized.startsWith("ai.") || normalized.startsWith("api.")) return false;
+  if (
+    normalized.startsWith("ai.") ||
+    normalized.startsWith("api.") ||
+    normalized.startsWith("automation.")
+  ) {
+    return false;
+  }
   return true;
 }
 

@@ -16,8 +16,8 @@ export function DashboardSubscriptionSummary() {
   const wa = useUsageLimit("channels.whatsapp.max");
   const ig = useUsageLimit("channels.instagram.max");
   const fb = useUsageLimit("channels.facebook.max");
-  const autoExec = useUsageLimit("automation.executions.monthly");
-  const activeAuto = useUsageLimit("automation.active.max");
+  const broadcasts = useUsageLimit("broadcasts.monthly");
+  const contacts = useUsageLimit("contacts.max");
 
   if (!entitlements) return null;
 
@@ -66,16 +66,16 @@ export function DashboardSubscriptionSummary() {
         <UsageProgress label="Instagram Accounts" used={ig.used} limit={ig.limit} isUnlimited={ig.isUnlimited} />
         <UsageProgress label="Facebook Pages" used={fb.used} limit={fb.limit} isUnlimited={fb.isUnlimited} />
         <UsageProgress
-          label="Monthly Automation Executions"
-          used={autoExec.used}
-          limit={autoExec.limit}
-          isUnlimited={autoExec.isUnlimited}
+          label="Monthly Broadcast Campaigns"
+          used={broadcasts.used}
+          limit={broadcasts.limit}
+          isUnlimited={broadcasts.isUnlimited}
         />
         <UsageProgress
-          label="Active Automations"
-          used={activeAuto.used}
-          limit={activeAuto.limit}
-          isUnlimited={activeAuto.isUnlimited}
+          label="Contacts Allowance"
+          used={contacts.used}
+          limit={contacts.limit}
+          isUnlimited={contacts.isUnlimited}
         />
       </div>
     </div>

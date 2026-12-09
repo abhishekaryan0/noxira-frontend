@@ -19,10 +19,8 @@ interface PlanComparisonProps {
 }
 
 const COMPARISON_LIMITS: Array<{ key: string; label: string }> = [
-  { key: "automation.active.max", label: getEntitlementLabel("automation.active.max") },
-  { key: "automation.executions.monthly", label: getEntitlementLabel("automation.executions.monthly") },
-  { key: "broadcast_recipients.monthly", label: getEntitlementLabel("broadcast_recipients.monthly") },
   { key: "broadcasts.monthly", label: getEntitlementLabel("broadcasts.monthly") },
+  { key: "broadcast_recipients.monthly", label: getEntitlementLabel("broadcast_recipients.monthly") },
   { key: "seats.max", label: getEntitlementLabel("seats.max") },
   { key: "contacts.max", label: getEntitlementLabel("contacts.max") },
   { key: "channels.whatsapp.max", label: getEntitlementLabel("channels.whatsapp.max") },

@@ -396,7 +396,7 @@ export default function SubscriptionPage() {
                     <UsageProgress label="WhatsApp Numbers" used={subUsage.whatsappAccounts.used} limit={subUsage.whatsappAccounts.limit} isUnlimited={subUsage.whatsappAccounts.isUnlimited} />
                     <UsageProgress label="Facebook Pages" used={subUsage.facebookAccounts.used} limit={subUsage.facebookAccounts.limit} isUnlimited={subUsage.facebookAccounts.isUnlimited} />
                     <UsageProgress label="Instagram Accounts" used={subUsage.instagramAccounts.used} limit={subUsage.instagramAccounts.limit} isUnlimited={subUsage.instagramAccounts.isUnlimited} />
-                    <UsageProgress label="Monthly Automation Executions" used={subUsage.automationExecutionsMonthly.used} limit={subUsage.automationExecutionsMonthly.limit} isUnlimited={subUsage.automationExecutionsMonthly.isUnlimited} />
+                    <UsageProgress label="Monthly Broadcast Campaigns" used={subUsage.broadcastsMonthly.used} limit={subUsage.broadcastsMonthly.limit} isUnlimited={subUsage.broadcastsMonthly.isUnlimited} />
                     <UsageProgress label="Monthly Broadcast Recipients" used={subUsage.broadcastRecipientsMonthly.used} limit={subUsage.broadcastRecipientsMonthly.limit} isUnlimited={subUsage.broadcastRecipientsMonthly.isUnlimited} />
                   </div>
                 )}
@@ -555,12 +555,12 @@ export default function SubscriptionPage() {
                       <div className="mt-4 space-y-2 text-xs text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-[#1e2d45] pt-3">
                         {(() => {
                           const priorityOrder = [
-                            "automation.active.max",
-                            "automation.executions.monthly",
-                            "broadcast_recipients.monthly",
                             "broadcasts.monthly",
+                            "broadcast_recipients.monthly",
                             "seats.max",
                             "contacts.max",
+                            "channels.whatsapp.max",
+                            "widgets.max",
                           ];
                           const visibleLimits = (p.currentVersion?.limits || [])
                             .filter((l) => isCustomerVisibleEntitlementKey(l.limitKey))
@@ -697,7 +697,6 @@ export default function SubscriptionPage() {
                   <UsageProgress label="Website Widgets" used={subUsage.websiteWidgets.used} limit={subUsage.websiteWidgets.limit} isUnlimited={subUsage.websiteWidgets.isUnlimited} />
                   <UsageProgress label="Monthly Broadcast Campaigns" used={subUsage.broadcastsMonthly.used} limit={subUsage.broadcastsMonthly.limit} isUnlimited={subUsage.broadcastsMonthly.isUnlimited} />
                   <UsageProgress label="Monthly Broadcast Recipients" used={subUsage.broadcastRecipientsMonthly.used} limit={subUsage.broadcastRecipientsMonthly.limit} isUnlimited={subUsage.broadcastRecipientsMonthly.isUnlimited} />
-                  <UsageProgress label="Monthly Automation Executions" used={subUsage.automationExecutionsMonthly.used} limit={subUsage.automationExecutionsMonthly.limit} isUnlimited={subUsage.automationExecutionsMonthly.isUnlimited} />
                 </div>
               </div>
 
