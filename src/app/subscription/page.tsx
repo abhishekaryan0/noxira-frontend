@@ -560,10 +560,22 @@ export default function SubscriptionPage() {
                             "seats.max",
                             "contacts.max",
                             "channels.whatsapp.max",
+                            "channels.telegram.bot.max",
+                            "channels.telegram.personal.max",
                             "widgets.max",
                           ];
-                          const visibleLimits = (p.currentVersion?.limits || [])
-                            .filter((l) => isCustomerVisibleEntitlementKey(l.limitKey))
+                          const rawLimits = p.currentVersion?.limits || [];
+                          const hasSplitTelegram = rawLimits.some(
+                            (l) =>
+                              l.limitKey === "channels.telegram.bot.max" ||
+                              l.limitKey === "channels.telegram.personal.max"
+                          );
+                          const visibleLimits = rawLimits
+                            .filter((l) => {
+                              if (!isCustomerVisibleEntitlementKey(l.limitKey)) return false;
+                              if (hasSplitTelegram && l.limitKey === "channels.telegram.max") return false;
+                              return true;
+                            })
                             .sort((a, b) => {
                               const idxA = priorityOrder.indexOf(a.limitKey);
                               const idxB = priorityOrder.indexOf(b.limitKey);
@@ -571,7 +583,7 @@ export default function SubscriptionPage() {
                               const rankB = idxB === -1 ? 999 : idxB;
                               return rankA - rankB;
                             })
-                            .slice(0, 6);
+                            .slice(0, 8);
 
                           return visibleLimits.map((l) => (
                             <div key={l.limitKey} className="flex items-center justify-between gap-2">
@@ -694,6 +706,9 @@ export default function SubscriptionPage() {
                   <UsageProgress label="Instagram Accounts" used={subUsage.instagramAccounts.used} limit={subUsage.instagramAccounts.limit} isUnlimited={subUsage.instagramAccounts.isUnlimited} />
                   <UsageProgress label="WhatsApp Numbers" used={subUsage.whatsappAccounts.used} limit={subUsage.whatsappAccounts.limit} isUnlimited={subUsage.whatsappAccounts.isUnlimited} />
                   <UsageProgress label="Telegram Bots" used={subUsage.telegramBots.used} limit={subUsage.telegramBots.limit} isUnlimited={subUsage.telegramBots.isUnlimited} />
+                  {subUsage.telegramPersonal && (
+                    <UsageProgress label="Telegram Personal Accounts" used={subUsage.telegramPersonal.used} limit={subUsage.telegramPersonal.limit} isUnlimited={subUsage.telegramPersonal.isUnlimited} />
+                  )}
                   <UsageProgress label="Website Widgets" used={subUsage.websiteWidgets.used} limit={subUsage.websiteWidgets.limit} isUnlimited={subUsage.websiteWidgets.isUnlimited} />
                   <UsageProgress label="Monthly Broadcast Campaigns" used={subUsage.broadcastsMonthly.used} limit={subUsage.broadcastsMonthly.limit} isUnlimited={subUsage.broadcastsMonthly.isUnlimited} />
                   <UsageProgress label="Monthly Broadcast Recipients" used={subUsage.broadcastRecipientsMonthly.used} limit={subUsage.broadcastRecipientsMonthly.limit} isUnlimited={subUsage.broadcastRecipientsMonthly.isUnlimited} />

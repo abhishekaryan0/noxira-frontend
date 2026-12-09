@@ -26,7 +26,8 @@ const COMPARISON_LIMITS: Array<{ key: string; label: string }> = [
   { key: "channels.whatsapp.max", label: getEntitlementLabel("channels.whatsapp.max") },
   { key: "channels.instagram.max", label: getEntitlementLabel("channels.instagram.max") },
   { key: "channels.facebook.max", label: getEntitlementLabel("channels.facebook.max") },
-  { key: "channels.telegram.max", label: getEntitlementLabel("channels.telegram.max") },
+  { key: "channels.telegram.bot.max", label: getEntitlementLabel("channels.telegram.bot.max") },
+  { key: "channels.telegram.personal.max", label: getEntitlementLabel("channels.telegram.personal.max") },
   { key: "widgets.max", label: getEntitlementLabel("widgets.max") },
 ];
 
@@ -98,7 +99,11 @@ export function PlanComparison({
             <tr key={row.key} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/20">
               <td className="py-2.5 px-4 font-medium text-slate-700 dark:text-slate-300">{row.label}</td>
               {plans.map((p) => {
-                const lim = p.currentVersion?.limits.find((l) => l.limitKey === row.key);
+                const lim =
+                  p.currentVersion?.limits.find((l) => l.limitKey === row.key) ??
+                  (row.key === "channels.telegram.bot.max" || row.key === "channels.telegram.personal.max"
+                    ? p.currentVersion?.limits.find((l) => l.limitKey === "channels.telegram.max")
+                    : undefined);
                 const formatted = formatEntitlementValue(row.key, lim);
                 return (
                   <td
