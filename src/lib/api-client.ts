@@ -252,6 +252,8 @@ export const apiClient = {
 
   listAccessibleChannels: () => apiRequest("/channels/accessible", { cache: "no-store" }),
 
+  listBroadcastEligibleChannels: () => apiRequest("/channels/broadcast-eligible", { cache: "no-store" }),
+
   connectChannel: (payload: {
     channelType: string;
     name: string;

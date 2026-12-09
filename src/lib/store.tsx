@@ -108,7 +108,7 @@ interface AppContextType {
       BroadcastCampaign,
       "id" | "createdDate" | "sent" | "delivered" | "read" | "failed" | "queued" | "deliveryRate" | "timeline"
     >
-  ) => BroadcastCampaign;
+  ) => Promise<BroadcastCampaign>;
   pauseBroadcastCampaign: (id: string) => void;
   resumeBroadcastCampaign: (id: string) => void;
   deleteBroadcastCampaign: (id: string) => void;
@@ -1829,20 +1829,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Broadcast Actions (persisted to PostgreSQL via Node.js API)
   const createBroadcastCampaign = useCallback(
-    (
+    async (
       campaignData: Omit<
         BroadcastCampaign,
         "id" | "createdDate" | "sent" | "delivered" | "read" | "failed" | "queued" | "deliveryRate" | "timeline"
       >
-    ): BroadcastCampaign => {
+    ): Promise<BroadcastCampaign> => {
       const nowStr = new Date().toISOString();
       const isNow = campaignData.deliveryType === "now";
       const target = campaignData.targetCount || 0;
-      const tempId = `bc-${Date.now()}`;
 
+      const response = await backendFetch("/campaigns/broadcasts", {
+        method: "POST",
+        body: JSON.stringify({
+          ...campaignData,
+          customerId: campaignData.customerId || activeCustomerId,
+        }),
+      });
+
+      const res = await response.json().catch(() => ({}));
+      if (!response.ok || !res?.success) {
+        const errMsg = res?.message || res?.error || "Failed to launch broadcast campaign.";
+        throw new Error(errMsg);
+      }
+
+      const persistedId = res.data?.id || `bc-${Date.now()}`;
       const newCampaign: BroadcastCampaign = {
         ...campaignData,
-        id: tempId,
+        id: persistedId,
         customerId: campaignData.customerId || activeCustomerId,
         customerName: campaignData.customerName || activeCustomer.businessName,
         status: isNow ? "sending" : "scheduled",
@@ -1866,23 +1880,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
 
       setBroadcastCampaigns((prev) => [newCampaign, ...prev]);
-
-      backendFetch("/campaigns/broadcasts", {
-        method: "POST",
-        body: JSON.stringify({
-          ...campaignData,
-          customerId: campaignData.customerId || activeCustomerId,
-        }),
-      })
-        .then((r) => r.json())
-        .then((res) => {
-          if (res.success && res.data?.id) {
-            setBroadcastCampaigns((prev) =>
-              prev.map((c) => (c.id === tempId ? { ...c, id: res.data.id } : c))
-            );
-          }
-        })
-        .catch((e) => console.error("Create broadcast API error:", e));
 
       toast({
         title: isNow ? "Broadcast Queued" : "Campaign Scheduled",

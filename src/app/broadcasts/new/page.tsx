@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ClientLayout } from "@/components/client/ClientLayout";
 import { useAppStore } from "@/lib/store";
+import { apiClient } from "@/lib/api-client";
+import { useToast } from "@/components/ui/ToastContext";
 import { formatNumber } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import {
@@ -14,7 +16,7 @@ import {
   InstagramIcon,
   TelegramIcon,
 } from "@/components/shared/ChannelIcons";
-import { SocialChannelType, Contact } from "@/types";
+import { ConnectedChannel, SocialChannelType, Contact } from "@/types";
 import {
   ArrowLeft,
   ArrowRight,
@@ -45,8 +47,8 @@ import {
 
 export default function NewBroadcastCampaignPage() {
   const router = useRouter();
+  const { toast } = useToast();
   const {
-    connectedChannels,
     contacts,
     contactGroups,
     activeCustomer,
@@ -61,16 +63,49 @@ export default function NewBroadcastCampaignPage() {
   // ---------------------------------------------------------------------------
   const [campaignName, setCampaignName] = useState("");
   const [campaignDescription, setCampaignDescription] = useState("");
-  const [selectedChannels, setSelectedChannels] = useState<SocialChannelType[]>([
-    "whatsapp",
-  ]);
+  const [eligibleChannels, setEligibleChannels] = useState<ConnectedChannel[]>([]);
+  const [channelsLoading, setChannelsLoading] = useState<boolean>(true);
+  const [channelsError, setChannelsError] = useState<string | null>(null);
+  const [selectedChannelIds, setSelectedChannelIds] = useState<string[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Client connected channels
-  const clientChannels = useMemo(() => {
-    return connectedChannels.filter(
-      (c) => c.status === "connected" || c.status === "syncing"
-    );
-  }, [connectedChannels]);
+  const fetchEligibleChannels = useCallback(async () => {
+    setChannelsLoading(true);
+    setChannelsError(null);
+    try {
+      const res: any = await apiClient.listBroadcastEligibleChannels();
+      const raw = res?.data ?? res;
+      const rawList: any[] = Array.isArray(raw) ? raw : raw?.channels || [];
+      const normalized: ConnectedChannel[] = rawList
+        .map((c) => ({
+          ...c,
+          channelType: String(c.channelType || "").toLowerCase() as SocialChannelType,
+          status: String(c.status || "disconnected").toLowerCase() as ConnectedChannel["status"],
+          webhookStatus: String(c.webhookStatus || "healthy").toLowerCase() as ConnectedChannel["webhookStatus"],
+        }))
+        .filter((c) => c.status === "connected");
+
+      setEligibleChannels(normalized);
+      // Preserve only selections that are still eligible; never silently substitute another account
+      setSelectedChannelIds((prev) => prev.filter((id) => normalized.some((ch) => ch.id === id)));
+    } catch (err: any) {
+      setChannelsError(err?.message || "Failed to load connected messaging channels.");
+    } finally {
+      setChannelsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchEligibleChannels();
+  }, [fetchEligibleChannels]);
+
+  const selectedChannelRecords = useMemo(() => {
+    return eligibleChannels.filter((c) => selectedChannelIds.includes(c.id));
+  }, [eligibleChannels, selectedChannelIds]);
+
+  const selectedChannels = useMemo<SocialChannelType[]>(() => {
+    return Array.from(new Set(selectedChannelRecords.map((c) => c.channelType)));
+  }, [selectedChannelRecords]);
 
   // ---------------------------------------------------------------------------
   // STEP 2 STATE: Audience Selection
@@ -187,19 +222,21 @@ export default function NewBroadcastCampaignPage() {
   // ---------------------------------------------------------------------------
   // Validation handlers
   // ---------------------------------------------------------------------------
-  const isStep1Valid = campaignName.trim().length > 0 && selectedChannels.length > 0;
+  const isStep1Valid = campaignName.trim().length > 0 && selectedChannelIds.length > 0;
   const isStep2Valid = targetCount > 0;
   const isStep3Valid = messageContent.trim().length > 0;
   const isStep4Valid = deliveryType === "now" || !!scheduledDateTime;
 
-  const toggleChannel = (ch: SocialChannelType) => {
-    if (selectedChannels.includes(ch)) {
-      if (selectedChannels.length > 1) {
-        setSelectedChannels(selectedChannels.filter((c) => c !== ch));
-      }
-    } else {
-      setSelectedChannels([...selectedChannels, ch]);
+  useEffect(() => {
+    if (selectedChannels.length > 0 && !selectedChannels.includes(previewTab)) {
+      setPreviewTab(selectedChannels[0]);
     }
+  }, [selectedChannels, previewTab]);
+
+  const toggleChannelAccount = (channelId: string) => {
+    setSelectedChannelIds((prev) =>
+      prev.includes(channelId) ? prev.filter((id) => id !== channelId) : [...prev, channelId]
+    );
   };
 
   const insertVariable = (varCode: string) => {
@@ -223,14 +260,17 @@ export default function NewBroadcastCampaignPage() {
   }, [messageContent]);
 
   // Handle final campaign launch
-  const handleLaunchCampaign = () => {
-    const created = createBroadcastCampaign({
-      customerId: activeCustomer.id,
-      customerName: activeCustomer.businessName,
-      campaignName: campaignName.trim(),
-      description: campaignDescription.trim() || undefined,
-      channels: selectedChannels,
-      selectedChannelIds: clientChannels.map((c) => c.id),
+  const handleLaunchCampaign = async () => {
+    if (isSubmitting || selectedChannelIds.length === 0) return;
+    setIsSubmitting(true);
+    try {
+      const created = await createBroadcastCampaign({
+        customerId: activeCustomer.id,
+        customerName: activeCustomer.businessName,
+        campaignName: campaignName.trim(),
+        description: campaignDescription.trim() || undefined,
+        channels: selectedChannels,
+        selectedChannelIds,
       audienceType,
       targetCount,
       excludedCount: Math.max(0, excludedCount),
@@ -265,10 +305,19 @@ export default function NewBroadcastCampaignPage() {
       batchIntervalSeconds,
       batchSize,
       respect24hWindow,
-      status: deliveryType === "now" ? "sending" : "scheduled",
-    });
+        status: deliveryType === "now" ? "sending" : "scheduled",
+      });
 
-    router.push(`/broadcasts/${created.id}`);
+      router.push(`/broadcasts/${created.id}`);
+    } catch (err: any) {
+      toast({
+        title: "Broadcast Launch Failed",
+        message: err?.message || "Unable to launch broadcast with the selected channels.",
+        type: "error",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const stepsMeta = [
@@ -409,215 +458,157 @@ export default function NewBroadcastCampaignPage() {
                   <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
                     <span>Select Target Social Channels *</span>
                     <span className="text-[11px] text-blue-600 dark:text-blue-400 font-semibold">
-                      {selectedChannels.length} Selected
+                      {selectedChannelIds.length} Selected
                     </span>
                   </label>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {/* WhatsApp */}
-                    {(() => {
-                      const isSel = selectedChannels.includes("whatsapp");
-                      return (
+                  {channelsLoading ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {[1, 2].map((skeleton) => (
                         <div
-                          onClick={() => toggleChannel("whatsapp")}
-                          className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${
-                            isSel
-                              ? "border-emerald-500 dark:border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-sm ring-2 ring-emerald-500/20 dark:ring-emerald-500/30"
-                              : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 opacity-80"
-                          }`}
+                          key={skeleton}
+                          className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 animate-pulse flex items-start gap-3"
                         >
-                          <div
-                            className={`p-2.5 rounded-lg shrink-0 transition-colors ${
-                              isSel
-                                ? "bg-[#25D366] text-white shadow-sm"
-                                : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
-                            }`}
-                          >
-                            <WhatsAppIcon className="w-5 h-5" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                              <span className="text-xs font-bold text-slate-900 dark:text-white">
-                                WhatsApp Business
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-700 px-2 py-0.5 rounded-full">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                  Connected
-                                </span>
-                                {isSel ? (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-white bg-emerald-600 dark:bg-emerald-600 px-2 py-0.5 rounded-full shadow-xs">
-                                    <Check className="w-3 h-3 text-white" />
-                                    Active
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full">
-                                    Off
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                              High open rates (98%), rich media, interactive quick reply buttons.
-                            </p>
+                          <div className="w-10 h-10 rounded-lg bg-slate-200 dark:bg-slate-800 shrink-0" />
+                          <div className="flex-1 space-y-2">
+                            <div className="h-3 w-28 bg-slate-200 dark:bg-slate-800 rounded" />
+                            <div className="h-2.5 w-full bg-slate-100 dark:bg-slate-800/60 rounded" />
                           </div>
                         </div>
-                      );
-                    })()}
+                      ))}
+                    </div>
+                  ) : channelsError ? (
+                    <div className="p-4 rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50/70 dark:bg-rose-950/30 flex items-center justify-between gap-3">
+                      <div className="flex items-start gap-2.5 text-xs text-rose-700 dark:text-rose-300">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>{channelsError}</span>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={fetchEligibleChannels}
+                        className="shrink-0 text-xs"
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  ) : eligibleChannels.length === 0 ? (
+                    <div className="p-5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 text-center space-y-2.5">
+                      <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">
+                        No active messaging channels found. Connect a supported channel to start creating a broadcast.
+                      </p>
+                      <Link
+                        href="/channels"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors"
+                      >
+                        Go to Connected Channels
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {eligibleChannels.map((chan) => {
+                        const isSel = selectedChannelIds.includes(chan.id);
+                        const chType = chan.channelType;
 
-                    {/* Instagram */}
-                    {(() => {
-                      const isSel = selectedChannels.includes("instagram");
-                      return (
-                        <div
-                          onClick={() => toggleChannel("instagram")}
-                          className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${
-                            isSel
+                        const selectedBorder =
+                          chType === "whatsapp"
+                            ? "border-emerald-500 dark:border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-sm ring-2 ring-emerald-500/20 dark:ring-emerald-500/30"
+                            : chType === "instagram"
                               ? "border-pink-500 dark:border-pink-500 bg-pink-50/70 dark:bg-pink-950/40 shadow-sm ring-2 ring-pink-500/20 dark:ring-pink-500/30"
-                              : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 opacity-80"
-                          }`}
-                        >
-                          <div
-                            className={`p-2.5 rounded-lg shrink-0 transition-colors ${
-                              isSel
-                                ? "bg-gradient-to-tr from-amber-500 via-pink-500 to-purple-600 text-white shadow-sm"
-                                : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
-                            }`}
-                          >
-                            <InstagramIcon className="w-5 h-5" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                              <span className="text-xs font-bold text-slate-900 dark:text-white">
-                                Instagram Direct
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-700 px-2 py-0.5 rounded-full">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                  Connected
-                                </span>
-                                {isSel ? (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-white bg-pink-600 dark:bg-pink-600 px-2 py-0.5 rounded-full shadow-xs">
-                                    <Check className="w-3 h-3 text-white" />
-                                    Active
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full">
-                                    Off
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                              Direct messaging to followers, product tags & Story replies.
-                            </p>
-                          </div>
-                        </div>
-                      );
-                    })()}
+                              : chType === "messenger"
+                                ? "border-blue-500 dark:border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 shadow-sm ring-2 ring-blue-500/20 dark:ring-blue-500/30"
+                                : "border-sky-500 dark:border-sky-500 bg-sky-50/70 dark:bg-sky-950/40 shadow-sm ring-2 ring-sky-500/20 dark:ring-sky-500/30";
 
-                    {/* Messenger */}
-                    {(() => {
-                      const isSel = selectedChannels.includes("messenger");
-                      return (
-                        <div
-                          onClick={() => toggleChannel("messenger")}
-                          className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${
-                            isSel
-                              ? "border-blue-500 dark:border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 shadow-sm ring-2 ring-blue-500/20 dark:ring-blue-500/30"
-                              : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 opacity-80"
-                          }`}
-                        >
-                          <div
-                            className={`p-2.5 rounded-lg shrink-0 transition-colors ${
-                              isSel
+                        const selectedIconBg =
+                          chType === "whatsapp"
+                            ? "bg-[#25D366] text-white shadow-sm"
+                            : chType === "instagram"
+                              ? "bg-gradient-to-tr from-amber-500 via-pink-500 to-purple-600 text-white shadow-sm"
+                              : chType === "messenger"
                                 ? "bg-[#0084FF] text-white shadow-sm"
-                                : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
-                            }`}
-                          >
-                            <MessengerIcon className="w-5 h-5" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                              <span className="text-xs font-bold text-slate-900 dark:text-white">
-                                Facebook Messenger
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-700 px-2 py-0.5 rounded-full">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                  Connected
-                                </span>
-                                {isSel ? (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-white bg-blue-600 dark:bg-blue-600 px-2 py-0.5 rounded-full shadow-xs">
-                                    <Check className="w-3 h-3 text-white" />
-                                    Active
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full">
-                                    Off
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                              Reach page subscribers, re-engage active lead form inquiries.
-                            </p>
-                          </div>
-                        </div>
-                      );
-                    })()}
+                                : "bg-[#0088cc] text-white shadow-sm";
 
-                    {/* Telegram */}
-                    {(() => {
-                      const isSel = selectedChannels.includes("telegram");
-                      return (
-                        <div
-                          onClick={() => toggleChannel("telegram")}
-                          className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${
-                            isSel
-                              ? "border-sky-500 dark:border-sky-500 bg-sky-50/70 dark:bg-sky-950/40 shadow-sm ring-2 ring-sky-500/20 dark:ring-sky-500/30"
-                              : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 opacity-80"
-                          }`}
-                        >
+                        const selectedActiveBadgeBg =
+                          chType === "whatsapp"
+                            ? "bg-emerald-600 dark:bg-emerald-600"
+                            : chType === "instagram"
+                              ? "bg-pink-600 dark:bg-pink-600"
+                              : chType === "messenger"
+                                ? "bg-blue-600 dark:bg-blue-600"
+                                : "bg-sky-600 dark:bg-sky-600";
+
+                        const providerLabel =
+                          chType === "whatsapp"
+                            ? "WhatsApp Business"
+                            : chType === "instagram"
+                              ? "Instagram Direct"
+                              : chType === "messenger"
+                                ? "Facebook Messenger"
+                                : chan.connectionType === "PERSONAL"
+                                  ? "Telegram Personal Account"
+                                  : "Telegram Bot";
+
+                        const accountIdentifier = chan.username
+                          ? `@${chan.username.replace(/^@/, "")}`
+                          : chan.identifier;
+
+                        return (
                           <div
-                            className={`p-2.5 rounded-lg shrink-0 transition-colors ${
+                            key={chan.id}
+                            onClick={() => toggleChannelAccount(chan.id)}
+                            className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${
                               isSel
-                                ? "bg-[#0088cc] text-white shadow-sm"
-                                : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                                ? selectedBorder
+                                : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 opacity-80"
                             }`}
                           >
-                            <TelegramIcon className="w-5 h-5" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                              <span className="text-xs font-bold text-slate-900 dark:text-white">
-                                Telegram Bot
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-700 px-2 py-0.5 rounded-full">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                  Connected
-                                </span>
-                                {isSel ? (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-white bg-sky-600 dark:bg-sky-600 px-2 py-0.5 rounded-full shadow-xs">
-                                    <Check className="w-3 h-3 text-white" />
-                                    Active
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full">
-                                    Off
-                                  </span>
-                                )}
-                              </div>
+                            <div
+                              className={`p-2.5 rounded-lg shrink-0 transition-colors ${
+                                isSel
+                                  ? selectedIconBg
+                                  : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                              }`}
+                            >
+                              {chType === "whatsapp" && <WhatsAppIcon className="w-5 h-5" />}
+                              {chType === "instagram" && <InstagramIcon className="w-5 h-5" />}
+                              {chType === "messenger" && <MessengerIcon className="w-5 h-5" />}
+                              {chType === "telegram" && <TelegramIcon className="w-5 h-5" />}
                             </div>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                              Send instant broadcast alerts to Telegram bot subscribers and VIP groups.
-                            </p>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                  {chan.name}
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-700 px-2 py-0.5 rounded-full">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                    Connected
+                                  </span>
+                                  {isSel ? (
+                                    <span
+                                      className={`inline-flex items-center gap-1 text-[10px] font-bold text-white ${selectedActiveBadgeBg} px-2 py-0.5 rounded-full shadow-xs`}
+                                    >
+                                      <Check className="w-3 h-3 text-white" />
+                                      Active
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full">
+                                      Off
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed truncate">
+                                {providerLabel} · {accountIdentifier}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -630,17 +621,25 @@ export default function NewBroadcastCampaignPage() {
                   <span>Channel Health Check</span>
                 </div>
                 <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                  All 4 social accounts are verified with active webhook connections. Outbound broadcasts will automatically throttle to protect sender health.
+                  {channelsLoading
+                    ? "Verifying active channel connections in your workspace..."
+                    : eligibleChannels.length > 0
+                      ? `${eligibleChannels.length} connected ${eligibleChannels.length === 1 ? "account is" : "accounts are"} verified and eligible for broadcasts. Outbound broadcasts will automatically throttle to protect sender health.`
+                      : "Connect at least one supported messaging account to enable broadcast delivery."}
                 </p>
                 <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-slate-500 dark:text-slate-400">Connected Accounts:</span>
-                    <span className="font-bold text-slate-800 dark:text-slate-200">4 Active</span>
+                    <span className="font-bold text-slate-800 dark:text-slate-200">
+                      {channelsLoading ? "Loading..." : `${eligibleChannels.length} Active`}
+                    </span>
                   </div>
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-slate-500 dark:text-slate-400">Selected Channels:</span>
-                    <span className="font-bold text-blue-600 dark:text-blue-400 uppercase">
-                      {selectedChannels.join(", ")}
+                  <div className="flex items-center justify-between text-[11px] gap-2">
+                    <span className="text-slate-500 dark:text-slate-400 shrink-0">Selected Accounts:</span>
+                    <span className="font-bold text-blue-600 dark:text-blue-400 text-right truncate">
+                      {selectedChannelRecords.length > 0
+                        ? selectedChannelRecords.map((c) => c.name).join(", ")
+                        : "None selected"}
                     </span>
                   </div>
                 </div>
@@ -1507,12 +1506,12 @@ export default function NewBroadcastCampaignPage() {
                 <div className="p-4 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700">
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Selected Channels</div>
                   <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                    {selectedChannels.map((ch) => (
+                    {selectedChannelRecords.map((ch) => (
                       <span
-                        key={ch}
-                        className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+                        key={ch.id}
+                        className="px-2 py-0.5 rounded text-[10px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
                       >
-                        {ch}
+                        {ch.name}
                       </span>
                     ))}
                   </div>
@@ -1566,12 +1565,17 @@ export default function NewBroadcastCampaignPage() {
                 </Button>
 
                 <Button
+                  disabled={isSubmitting || selectedChannelIds.length === 0}
                   onClick={handleLaunchCampaign}
-                  className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs py-3 px-8 flex items-center gap-2 shadow-subtle"
+                  className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs py-3 px-8 flex items-center gap-2 shadow-subtle disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" />
                   <span>
-                    {deliveryType === "now" ? "Confirm & Launch Broadcast" : "Schedule Broadcast"}
+                    {isSubmitting
+                      ? "Launching..."
+                      : deliveryType === "now"
+                        ? "Confirm & Launch Broadcast"
+                        : "Schedule Broadcast"}
                   </span>
                 </Button>
               </div>
