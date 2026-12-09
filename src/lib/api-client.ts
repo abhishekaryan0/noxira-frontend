@@ -254,6 +254,57 @@ export const apiClient = {
 
   listBroadcastEligibleChannels: () => apiRequest("/channels/broadcast-eligible", { cache: "no-store" }),
 
+  listSavedReplies: (params?: {
+    search?: string;
+    category?: string;
+    sortBy?: string;
+    sortDir?: "asc" | "desc";
+    page?: number;
+    limit?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.search) query.set("search", params.search);
+    if (params?.category && params.category !== "all") query.set("category", params.category);
+    if (params?.sortBy) query.set("sortBy", params.sortBy);
+    if (params?.sortDir) query.set("sortDir", params.sortDir);
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+    const qs = query.toString();
+    return apiRequest(`/saved-replies${qs ? `?${qs}` : ""}`, { cache: "no-store" });
+  },
+
+  getSavedReply: (id: string) => apiRequest(`/saved-replies/${encodeURIComponent(id)}`, { cache: "no-store" }),
+
+  createSavedReply: (payload: {
+    title: string;
+    shortcut: string;
+    category: string;
+    content: string;
+  }) =>
+    apiRequest("/saved-replies", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateSavedReply: (
+    id: string,
+    payload: {
+      title?: string;
+      shortcut?: string;
+      category?: string;
+      content?: string;
+    }
+  ) =>
+    apiRequest(`/saved-replies/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  deleteSavedReply: (id: string) =>
+    apiRequest(`/saved-replies/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+
   connectChannel: (payload: {
     channelType: string;
     name: string;

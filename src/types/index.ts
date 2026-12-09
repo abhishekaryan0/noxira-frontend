@@ -372,6 +372,8 @@ export interface SavedReply {
   shortcut: string; // e.g. "/greet", "/hours"
   content: string;
   category: "Greeting" | "Support" | "Billing" | "Sales" | "FAQ";
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface TeamMember {

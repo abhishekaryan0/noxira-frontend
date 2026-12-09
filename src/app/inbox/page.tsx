@@ -79,6 +79,7 @@ export default function UnifiedInboxPage() {
   const [inputText, setInputText] = useState("");
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showSavedReplies, setShowSavedReplies] = useState(false);
+  const [savedReplySearch, setSavedReplySearch] = useState("");
   const [attachedFiles, setAttachedFiles] = useState<
     { name: string; size: string; type: "image" | "file"; url: string }[]
   >([]);
@@ -180,8 +181,9 @@ export default function UnifiedInboxPage() {
   };
 
   const handleInsertSavedReply = (content: string) => {
-    setInputText((prev) => (prev ? `${prev} ${content}` : content));
+    setInputText((prev) => (prev ? `${prev}\n${content}` : content));
     setShowSavedReplies(false);
+    setSavedReplySearch("");
   };
 
   const quickEmojis = ["👍", "🙏", "❤️", "😊", "🎉", "📦", "✨", "🔥"];
@@ -954,30 +956,57 @@ export default function UnifiedInboxPage() {
                           </button>
 
                           {showSavedReplies && (
-                            <div className="absolute bottom-8 left-0 w-80 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 p-2 z-50 text-xs space-y-1">
+                            <div className="absolute bottom-8 left-0 w-80 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 p-2 z-50 text-xs space-y-1.5">
                               <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                                 Quick Canned Responses
                               </div>
-                              {savedReplies.map((r) => (
-                                <button
-                                  key={r.id}
-                                  type="button"
-                                  onClick={() => handleInsertSavedReply(r.content)}
-                                  className="w-full p-2 text-left hover:bg-blue-50 dark:hover:bg-slate-700 rounded-lg transition-colors group"
-                                >
-                                  <div className="flex items-center justify-between">
-                                    <span className="font-bold text-slate-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400">
-                                      {r.title}
-                                    </span>
-                                    <span className="text-[10px] font-mono text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400">
-                                      {r.shortcut}
-                                    </span>
-                                  </div>
-                                  <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
-                                    {r.content}
-                                  </div>
-                                </button>
-                              ))}
+                              <input
+                                type="text"
+                                value={savedReplySearch}
+                                onChange={(e) => setSavedReplySearch(e.target.value)}
+                                placeholder="Search name, /shortcut, or text..."
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-[11px] text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                              />
+                              <div className="max-h-56 overflow-y-auto space-y-1">
+                                {(() => {
+                                  const q = savedReplySearch.trim().toLowerCase();
+                                  const filtered = savedReplies.filter((r) => {
+                                    if (!q) return true;
+                                    return (
+                                      r.title.toLowerCase().includes(q) ||
+                                      r.shortcut.toLowerCase().includes(q) ||
+                                      r.content.toLowerCase().includes(q)
+                                    );
+                                  });
+                                  if (filtered.length === 0) {
+                                    return (
+                                      <div className="px-2 py-4 text-center text-[11px] text-slate-400">
+                                        No saved replies found.
+                                      </div>
+                                    );
+                                  }
+                                  return filtered.map((r) => (
+                                    <button
+                                      key={r.id}
+                                      type="button"
+                                      onClick={() => handleInsertSavedReply(r.content)}
+                                      className="w-full p-2 text-left hover:bg-blue-50 dark:hover:bg-slate-700 rounded-lg transition-colors group"
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="font-bold text-slate-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400 truncate">
+                                          {r.title}
+                                        </span>
+                                        <span className="text-[10px] font-mono text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 shrink-0">
+                                          {r.shortcut}
+                                        </span>
+                                      </div>
+                                      <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
+                                        {r.content}
+                                      </div>
+                                    </button>
+                                  ));
+                                })()}
+                              </div>
                             </div>
                           )}
                         </div>
