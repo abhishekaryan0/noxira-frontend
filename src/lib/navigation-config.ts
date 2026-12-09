@@ -19,7 +19,12 @@ import {
 } from "lucide-react";
 
 export type VisibilityPolicy = "hide_when_locked" | "show_locked";
-export type NavigationGroup = "messaging" | "growth" | "billing";
+export type NavigationGroup =
+  | "messaging"
+  | "audience"
+  | "campaigns"
+  | "team_analytics"
+  | "billing";
 
 export interface NavItemConfig {
   id: string;
@@ -83,13 +88,13 @@ export const CLIENT_OWNER_NAV_CONFIG: NavItemConfig[] = [
     visibilityPolicy: "hide_when_locked",
   },
 
-  // 2. Audience, Campaigns & Team
+  // 2. Audience & CRM
   {
     id: "contacts",
     label: "Contacts",
     route: "/contacts",
     icon: Users,
-    navigationGroup: "growth",
+    navigationGroup: "audience",
     requiredFeature: "contacts.enabled",
     requiredPermission: "contacts.view",
     visibilityPolicy: "show_locked",
@@ -99,17 +104,19 @@ export const CLIENT_OWNER_NAV_CONFIG: NavItemConfig[] = [
     label: "Contact Groups",
     route: "/groups",
     icon: FolderTree,
-    navigationGroup: "growth",
+    navigationGroup: "audience",
     requiredFeature: "contacts.enabled",
     requiredPermission: "contacts.view",
     visibilityPolicy: "hide_when_locked",
   },
+
+  // 3. Campaigns
   {
     id: "broadcasts",
     label: "Broadcasts",
     route: "/broadcasts",
     icon: Send,
-    navigationGroup: "growth",
+    navigationGroup: "campaigns",
     requiredFeature: "broadcasts.enabled",
     requiredPermission: "campaigns.view",
     visibilityPolicy: "show_locked",
@@ -119,17 +126,19 @@ export const CLIENT_OWNER_NAV_CONFIG: NavItemConfig[] = [
     label: "Campaign History",
     route: "/campaigns",
     icon: History,
-    navigationGroup: "growth",
+    navigationGroup: "campaigns",
     requiredFeature: "broadcasts.enabled",
     requiredPermission: "campaigns.view",
     visibilityPolicy: "hide_when_locked",
   },
+
+  // 4. Team & Analytics
   {
     id: "team",
     label: "Team Members",
     route: "/team",
     icon: UserCheck,
-    navigationGroup: "growth",
+    navigationGroup: "team_analytics",
     requiredPermission: "team.view",
     visibilityPolicy: "hide_when_locked",
   },
@@ -138,13 +147,13 @@ export const CLIENT_OWNER_NAV_CONFIG: NavItemConfig[] = [
     label: "Reports & Analytics",
     route: "/reports",
     icon: BarChart2,
-    navigationGroup: "growth",
+    navigationGroup: "team_analytics",
     requiredFeature: "analytics.basic",
     requiredPermission: "reports.view_organization",
     visibilityPolicy: "show_locked",
   },
 
-  // 3. Billing & Account
+  // 5. Billing & Account
   {
     id: "subscription",
     label: "Subscription & Plans",
