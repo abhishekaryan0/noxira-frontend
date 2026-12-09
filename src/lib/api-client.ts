@@ -351,6 +351,32 @@ export const apiClient = {
       method: "DELETE",
     }),
 
+  listNotifications: (params?: {
+    status?: "all" | "unread" | "read";
+    type?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.status && params.status !== "all") query.set("status", params.status);
+    if (params?.type && params.type !== "all") query.set("type", params.type);
+    if (params?.search) query.set("search", params.search);
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+    const qs = query.toString();
+    return apiRequest(`/notifications${qs ? `?${qs}` : ""}`, { cache: "no-store" });
+  },
+
+  getUnreadNotificationCount: () =>
+    apiRequest("/notifications/unread-count", { cache: "no-store" }),
+
+  markNotificationRead: (id: string) =>
+    apiRequest(`/notifications/${encodeURIComponent(id)}/read`, { method: "PATCH" }),
+
+  markAllNotificationsRead: () =>
+    apiRequest("/notifications/mark-all-read", { method: "POST" }),
+
   connectChannel: (payload: {
     channelType: string;
     name: string;

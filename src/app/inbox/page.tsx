@@ -111,6 +111,15 @@ export default function UnifiedInboxPage() {
   const [editingNoteText, setEditingNoteText] = useState("");
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const targetId = params.get("conversationId");
+      if (targetId && targetId !== selectedConvId) {
+        setSelectedConvId(targetId);
+        setMobileView("chat");
+        return;
+      }
+    }
     if (!selectedConvId && conversations.length > 0) {
       setSelectedConvId(conversations[0].id);
     }

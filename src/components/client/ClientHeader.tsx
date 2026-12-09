@@ -11,6 +11,7 @@ import { formatINR } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { RechargeModal } from "./RechargeModal";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
+import { NotificationBellDropdown } from "@/components/client/NotificationBellDropdown";
 import {
   Menu,
   Sparkles,
@@ -162,16 +163,7 @@ export function ClientHeader({ onToggleSidebar }: ClientHeaderProps) {
           <ThemeToggle />
 
           {/* Notifications */}
-          <Link
-            href="/notifications"
-            className="p-2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors relative"
-            aria-label="Notifications"
-          >
-            <Bell className="w-4 h-4" />
-            {unreadCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-600" />
-            )}
-          </Link>
+          <NotificationBellDropdown />
 
           {/* Profile Dropdown */}
           <div className="relative">
